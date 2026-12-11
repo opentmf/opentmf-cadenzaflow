@@ -50,9 +50,10 @@ env:
   SONAR_BRANCH: develop
   # How long the gate waits for SonarCloud's analysis OF THE RELEASED COMMIT when the
   # release is published before the push build has analysed it (~10-15 min after the
-  # push). 0 refuses at once; the release is then dispatched again with its tag once
-  # the analysis is there. The ONE value to change if the wait is ruled otherwise.
-  SONAR_ANALYSIS_WAIT_MINUTES: 0
+  # push). Waiting keeps the cut one step: a refused release would leave a release page
+  # without images until it is dispatched again with its tag. Past the bound the release
+  # is refused by name. The ONE value to change; 0 refuses at once.
+  SONAR_ANALYSIS_WAIT_MINUTES: 20
   # Kept in step with the DNMS ci-v1 gate, so a local pre-cut scan on this version
   # predicts what the release run will say. A newer scanner can surface findings the
   # pinned one missed, which is the point: this gate should fail closed.

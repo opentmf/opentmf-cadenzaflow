@@ -13,8 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `develop`'s newest analysis, whatever commit that was: 1.6.0's described the merge before
   its tag, which was analysed twelve minutes after the release ran. The gate now finds the
   analysis whose revision is the tagged commit and reads that one; the report on the release
-  page names the commit, the analysis and its date. No analysis of the commit, no release:
-  it is dispatched again with its tag once the push build has analysed it.
+  page names the commit, the analysis and its date. The gate waits up to 20 minutes for the
+  push build to analyse the commit (`SONAR_ANALYSIS_WAIT_MINUTES`); past that the release is
+  refused by name and is dispatched again with its tag once the analysis is there.
 - **An engine counter no longer falls between two scrapes**
   (CF-AN-ENGINE-COUNTER-NEVER-GOES-DOWN-BETWEEN-TWO-SCRAPES-1). The engine's flush takes a
   pod's count out of memory before its rows are committed, so a scrape inside that gap read a
