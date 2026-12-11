@@ -16,6 +16,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page names the commit, the analysis and its date. The gate waits up to 20 minutes for the
   push build to analyse the commit (`SONAR_ANALYSIS_WAIT_MINUTES`); past that the release is
   refused by name and is dispatched again with its tag once the analysis is there.
+- **The chain list scoped by a narrow root process no longer sorts every chain first**
+  (CF-THE-SCOPED-INCIDENT-LIST-APPLIES-A-NARROW-ROOT-SCOPE-BEFORE-IT-SORTS-1).
+  `GET /engine-rest/extensions/incident?rootCauseOnly=true&rootProcessDefinitionKeyIn=<keys>`
+  tested each originating incident against the root scope while it sorted them all, so a key
+  with few chains among many took as long as the whole list. The keys are now resolved to their
+  definitions first, and a scope of up to 20,000 executions under its root instances is read
+  from those definitions down before the sort; a wider one is still tested per chain, which is
+  the fast shape for it. Two small queries per list call resolve and measure the scope. The
+  chains, their count and their order are unchanged. A process definition deployed while a
+  list call runs is in the next call's scope.
 - **An engine counter no longer falls between two scrapes**
   (CF-AN-ENGINE-COUNTER-NEVER-GOES-DOWN-BETWEEN-TWO-SCRAPES-1). The engine's flush takes a
   pod's count out of memory before its rows are committed, so a scrape inside that gap read a
