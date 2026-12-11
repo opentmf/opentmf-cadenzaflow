@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **An engine counter no longer falls between two scrapes**
+  (CF-AN-ENGINE-COUNTER-NEVER-GOES-DOWN-BETWEEN-TWO-SCRAPES-1). The engine's flush takes a
+  pod's count out of memory before its rows are committed, so a scrape inside that gap read a
+  lower `cadenzaflow_engine_*_total` than the scrape before, and `rate()` and `increase()` showed
+  a spike of the whole total. The nine counters now publish the highest value read.
+- **A sum of the engine counters over several pods was doubled.** Each pod published the rows
+  of every pod on the database. Each pod now publishes only its own engine's count (its
+  metrics reporter id) plus its unflushed count, so a sum over the pods is the real total. A
+  pod that comes back under a new host name starts again from zero. All pods sharing one host
+  name, or the engine's metrics switched off, fall back to the shared total (README §9.1).
+
+### Added
+
+- **`cadenzaflow.engine.counter.read.below.held`** (tag `meter`) counts the reads of an engine
+  counter that came in below its published value, with one WARN line per meter per flush
+  period. A flat counter while it rises means counts were lost or not yet flushed.
+
 ## [1.6.0] - 2026-11-24
 
 1.5.2 to 1.5.4 shipped as images only; this is the first Central release since 1.5.1. A jar

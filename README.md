@@ -966,8 +966,9 @@ erDiagram
 Two runtime tables are not process state at all and are easy to misread:
 
 - **`ACT_RU_METER_LOG`** is the engine's own metrics store. The counters behind
-  `cadenzaflow.engine.*` in §9.1 are sums over this table, which is why those meters
-  are cumulative and survive a restart.
+  `cadenzaflow.engine.*` in §9.1 are sums over this table, one per engine host name,
+  which is why those meters are cumulative. A pod that comes back under a new host name
+  (a new pod address) starts its counters again from zero, a reset Prometheus handles.
 - **`ACT_RU_AUTHORIZATION`** holds engine-level permissions (§3.3's second layer). It
   is joined into queries only when a request carries an engine authentication — which
   worker traffic on the whitelisted external-task path does not.
@@ -1520,7 +1521,7 @@ Ingress). With one reachable address, only the issuer URL needs setting.
 | `CADENZAFLOW_BPM_RESTAPI_FETCHANDLOCK_QUEUE_CAPACITY` | Newly arriving long-poll registrations that may queue between handler cycles before the engine answers HTTP 500. A burst limiter — see §9.6 | `1000` |
 | `CADENZAFLOW_BPM_WEBAPP_ENABLED` | Serve the web UIs on this pod. Turn it off on job pods — see §9.5 for which pods should carry the UI | `true` |
 | `CADENZAFLOW_BPM_METRICS_ENABLED` | Collect engine metrics at all. `false` also empties the nine `cadenzaflow.engine.*` counters | `true` |
-| `CADENZAFLOW_BPM_METRICS_DB_REPORTER_ACTIVATE` | Flush collected metrics to `ACT_RU_METER_LOG`. The flush runs every 15 minutes and that interval is not configurable, which is why those counters lag — §9.1 | `true` |
+| `CADENZAFLOW_BPM_METRICS_DB_REPORTER_ACTIVATE` | Flush collected metrics to `ACT_RU_METER_LOG`. The flush runs every 15 minutes and that interval is not configurable — §9.1 | `true` |
 | `CADENZAFLOW_INCIDENTS_RETRY_CHUNK_SIZE` | Ids per engine batch for a group retry (§9.3). One batch per chunk, so a failing chunk does not stall the others | `20000` |
 
 > **Batch throughput is a separate, engine-wide knob.** The engine executes a batch
@@ -1700,32 +1701,48 @@ out: dots become underscores and counters gain a `_total` suffix, so
 | `opentmf.graaljs.contexts.created` | counter | GraalJS polyglot contexts created for script evaluation |
 | `opentmf.graaljs.contexts.closed` | counter | GraalJS contexts closed. In steady state this tracks `.created`; a widening gap is a script-engine leak |
 
-> ### The counters lag by up to 15 minutes. The gauges do not.
+> ### Each pod counts its own work: sum the counters over the pods.
 >
-> This is the single most important thing to know before writing an alert rule. The nine
-> counters are not incremented in memory as work happens — they are **sums over
-> `ACT_RU_METER_LOG`**, and the engine flushes its in-memory counts to that table on its
-> own timer, **every 15 minutes**. Scraping more often does not make them fresher; it
-> re-reads the same stored sums.
+> The nine counters are **this pod's** sums over `ACT_RU_METER_LOG`: each pod reads only
+> the rows its own engine wrote (the engine's metrics reporter id, its host name) plus the
+> count it has not flushed yet. A sum over the pods is therefore the real total, and a
+> pod's counter includes its latest work at scrape time. The engine flushes its in-memory
+> counts to the table on its own timer, **every 15 minutes**; the flush changes where a
+> count is kept, not the value a scrape reads.
 >
 > The two gauges are different: they run a live `count()` against the engine at scrape
-> time, so `cadenzaflow.engine.process.instances.active` and
-> `cadenzaflow.engine.incidents.open` are current to the second.
+> time and count the whole cluster's state, so every pod reports the same value. Take
+> `max()` over the pods, not `sum()`. `cadenzaflow.engine.incidents.open` rising is the
+> signal to alert on.
 >
-> **So alert on the gauges and treat the counters as trend data.** A rule like "more than
-> N `job_failed_total` in the last 5 minutes" will read flat through an incident and then
-> jump in one step a quarter of an hour later. `incidents.open` rising is the signal that
-> actually fires when something is wrong.
+> **The counters never fall.** The flush takes a pod's count out of memory before its rows
+> are committed, so a read inside that gap would come in lower than the read before, and
+> Prometheus would take the fall for a restart. The bridge publishes the highest value it
+> has read instead, and counts every read that came in below it on
+> `cadenzaflow.engine.counter.read.below.held` (tag `meter`), with one WARN line per meter
+> per flush period. A counter that stays flat while that count rises means counts were
+> lost (a failed flush) or are not yet flushed.
+>
+> **Two cases fall back to one shared total**, where each pod publishes the rows of every
+> pod and a sum over two pods counts the work twice:
+>
+> - all pods are given the same engine host name (a static `hostname` in the engine's
+>   configuration, or a custom host name provider), so they write under one reporter id;
+> - the engine's metrics are switched off, so there is no reporter id; the bridge then logs
+>   one INFO line at start.
 >
 > The flush interval is fixed in the engine and is **not** exposed as a configuration
 > property — changing it needs a `ProcessEngineConfiguration` customizer. The Java API has
 > `managementService.reportDbMetricsNow()` to force a flush, but it is not reachable over
-> REST, so there is no operational way to make a scrape current on demand.
+> REST.
 >
-> Each pod reports independently, on its own daemon timer, **whether or not it runs the
-> job executor** — so splitting the deployment per §9.5 does not lose metrics. Because the
-> counters are database sums, every pod reports the same cluster-wide totals; the gauges
-> likewise count the whole cluster's state, not the local pod's.
+> Rows leave `ACT_RU_METER_LOG` only through the engine's management API
+> (`deleteMetrics`), never through history cleanup. After a deliberate delete the stored
+> sums fall and each pod's counter holds its last value; restart the engine pods (a rolling
+> restart) so the counters start again from the remaining rows.
+>
+> Each pod reports on its own daemon timer, **whether or not it runs the job executor** —
+> so splitting the deployment per §9.5 does not lose metrics.
 
 The two gauges each run one bounded `count()` query against the engine per scrape,
 so keep the scrape interval sane (15–60s) rather than sub-second. The whole bridge
