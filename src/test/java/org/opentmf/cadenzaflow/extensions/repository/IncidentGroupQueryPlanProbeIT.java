@@ -12,11 +12,14 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.assertj.core.api.SoftAssertions;
 import org.cadenzaflow.bpm.engine.ProcessEngineException;
+import org.cadenzaflow.bpm.engine.runtime.Incident;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.opentmf.cadenzaflow.extensions.model.incident.group.IncidentGroupRetryRequest;
@@ -70,6 +73,11 @@ class IncidentGroupQueryPlanProbeIT {
   // a newest-first page; "spread" are interleaved evenly through the timeline.
   private static final int NARROW_OLD = Integer.getInteger("probe.narrow.old", 200);
   private static final int NARROW_SPREAD = Integer.getInteger("probe.narrow.spread", 3_000);
+  // The bound's ladder: root scopes of these chain counts (two executions each), on which the
+  // scope check and both shapes are measured, so the bound is read off measured figures.
+  private static final List<Integer> LADDER = Arrays.stream(
+      System.getProperty("probe.ladder", "1000,10000,30000,100000").split(","))
+      .map(Integer::valueOf).toList();
 
   private static final Path OUT = Path.of("target", "incident-group-query-plan.txt");
 
@@ -133,30 +141,46 @@ class IncidentGroupQueryPlanProbeIT {
             null, null, null, null, null, List.of(), List.of(), null, true, List.of("rootFlow"));
         Sort newestFirst = Sort.by(Sort.Order.desc("incidentTimestamp"));
         IncidentChainQuery chains = chainQueryOn(connection);
+        IncidentChainQuery.RootScope wideScope = scopeCheck(connection, chains, scoped, "rootFlow");
         start = System.nanoTime();
-        long chainCount = chains.count(scoped);
+        long chainCount = chains.count(scoped, wideScope);
         long countMillis = (System.nanoTime() - start) / 1_000_000;
         note("scoped chain list: count() took " + countMillis + " ms\n");
         softly.assertThat(chainCount).as("one per chain, all rooted in rootFlow")
             .isEqualTo(INCIDENTS);
         start = System.nanoTime();
-        int pageSize = chains.page(scoped, newestFirst, 0, 50).size();
+        List<Incident> firstPage = chains.page(scoped, wideScope, newestFirst, 0, 50);
+        int pageSize = firstPage.size();
         long pageMillis = (System.nanoTime() - start) / 1_000_000;
-        note("scoped chain list: page(0, 50) took " + pageMillis + " ms\n\n");
+        note("scoped chain list: page(0, 50) took " + pageMillis + " ms\n");
+        note(answerLine("rootFlow", chainCount, firstPage) + "\n");
         softly.assertThat(pageSize).as("the first page of chains").isEqualTo(50);
 
         SqlRecorder chainRecorder = new SqlRecorder();
-        chainRecorder.chainQuery().count(scoped);
-        MapSqlParameterSource rootKeys =
-            new MapSqlParameterSource("rootDefinitionKeys", List.of("rootFlow"));
+        chainRecorder.chainQuery().count(scoped, wideScope);
+        MapSqlParameterSource rootKeys = scopeParameters("rootFlow", wideScope);
         explain(connection, "scoped chain list, count", chainRecorder.sql, rootKeys);
-        chainRecorder.chainQuery().page(scoped, newestFirst, 0, 50);
+        chainRecorder.chainQuery().page(scoped, wideScope, newestFirst, 0, 50);
         explain(connection, "scoped chain list, page", chainRecorder.sql,
             new MapSqlParameterSource(rootKeys.getValues()).addValue("offset", 0L)
                 .addValue("limit", 50));
 
         recordNarrowScope(connection, chains, softly, "narrowOldFlow", NARROW_OLD);
         recordNarrowScope(connection, chains, softly, "narrowSpreadFlow", NARROW_SPREAD);
+
+        // Both shapes forced on every scope: the same answer, each with its own plan.
+        for (String rootKey : List.of("rootFlow", "narrowOldFlow", "narrowSpreadFlow")) {
+          recordBothShapes(connection, chains, rootKey);
+        }
+
+        // The bound's ladder, loaded last so every figure above stays as it was measured.
+        loadLadder(connection);
+        for (int size : LADDER) {
+          String rootKey = "ladder" + size + "Flow";
+          note("ladder " + rootKey + ": " + size + " chains, " + 2 * size + " executions\n");
+          scopeCheck(connection, chains, rootScoped(rootKey), rootKey);
+          recordBothShapes(connection, chains, rootKey);
+        }
       }
     } finally {
       softly.errorsCollected().forEach(error ->
@@ -174,31 +198,113 @@ class IncidentGroupQueryPlanProbeIT {
    */
   private void recordNarrowScope(Connection connection, IncidentChainQuery chains,
       SoftAssertions softly, String rootKey, int expected) throws Exception {
-    IncidentListFilter scoped = new IncidentListFilter(null, List.of(), null, null, null,
-        null, null, null, null, null, List.of(), List.of(), null, true, List.of(rootKey));
+    IncidentListFilter scoped = rootScoped(rootKey);
     Sort newestFirst = Sort.by(Sort.Order.desc("incidentTimestamp"));
+    IncidentChainQuery.RootScope first = scopeCheck(connection, chains, scoped, rootKey);
     long start = System.nanoTime();
-    long chainCount = chains.count(scoped);
+    long chainCount = chains.count(scoped, first);
     long countMillis = (System.nanoTime() - start) / 1_000_000;
     note("narrow scope " + rootKey + " (" + expected + " chains): count() took "
         + countMillis + " ms\n");
     softly.assertThat(chainCount).as("chains rooted in " + rootKey).isEqualTo(expected);
     start = System.nanoTime();
-    int pageSize = chains.page(scoped, newestFirst, 0, 50).size();
+    List<Incident> firstPage = chains.page(scoped, first, newestFirst, 0, 50);
+    int pageSize = firstPage.size();
     long pageMillis = (System.nanoTime() - start) / 1_000_000;
-    note("narrow scope " + rootKey + ": page(0, 50) took " + pageMillis + " ms\n\n");
+    note("narrow scope " + rootKey + ": page(0, 50) took " + pageMillis + " ms\n");
+    // What the scope MEANS, printed so that two runs on the same dataset can be compared: the
+    // generator fixes the dataset's ids and the order of its timestamps, so equal lines mean
+    // equal answers.
+    note(answerLine(rootKey, chainCount, firstPage) + "\n");
     softly.assertThat(pageSize).as("the first page of " + rootKey)
         .isEqualTo(Math.min(50, expected));
 
     SqlRecorder recorder = new SqlRecorder();
-    MapSqlParameterSource rootKeys =
-        new MapSqlParameterSource("rootDefinitionKeys", List.of(rootKey));
-    recorder.chainQuery().count(scoped);
+    MapSqlParameterSource rootKeys = scopeParameters(rootKey, first);
+    recorder.chainQuery().count(scoped, first);
     explain(connection, "narrow scope " + rootKey + ", count", recorder.sql, rootKeys);
-    recorder.chainQuery().page(scoped, newestFirst, 0, 50);
+    recorder.chainQuery().page(scoped, first, newestFirst, 0, 50);
     explain(connection, "narrow scope " + rootKey + ", page", recorder.sql,
         new MapSqlParameterSource(rootKeys.getValues()).addValue("offset", 0L)
             .addValue("limit", 50));
+  }
+
+  private static IncidentListFilter rootScoped(String rootKey) {
+    return new IncidentListFilter(null, List.of(), null, null, null, null, null, null, null, null,
+        List.of(), List.of(), null, true, List.of(rootKey));
+  }
+
+  /**
+   * The list's scope question, both its queries: the keys to definition ids, then the bounded
+   * size check. Their time together noted as the check's; each one's plan explained.
+   */
+  private IncidentChainQuery.RootScope scopeCheck(Connection connection,
+      IncidentChainQuery chains, IncidentListFilter scoped, String rootKey) throws Exception {
+    long start = System.nanoTime();
+    IncidentChainQuery.RootScope scope = chains.rootScope(scoped);
+    long millis = (System.nanoTime() - start) / 1_000_000;
+    note("scope check " + rootKey + ": took " + millis + " ms (both queries); scope first: "
+        + scope.first() + "; " + scope.definitionIds().size() + " definition id(s)\n");
+    SqlRecorder recorder = new SqlRecorder(scope.definitionIds());
+    recorder.chainQuery().rootScope(scoped);
+    explain(connection, "scope check " + rootKey + ", definition ids", recorder.statements.get(0),
+        new MapSqlParameterSource("rootDefinitionKeys", List.of(rootKey)));
+    if (recorder.statements.size() > 1) {
+      explain(connection, "scope check " + rootKey + ", size", recorder.statements.get(1),
+          new MapSqlParameterSource("rootDefinitionIds", scope.definitionIds())
+              .addValue("scopeRows", IncidentChainQuery.SCOPE_FIRST_BOUND + 1));
+    }
+    return scope;
+  }
+
+  /** The parameters of the root scope's clause, in the shape the scope is read with. */
+  private static MapSqlParameterSource scopeParameters(String rootKey,
+      IncidentChainQuery.RootScope scope) {
+    return scope.first()
+        ? new MapSqlParameterSource("rootDefinitionIds", scope.definitionIds())
+        : new MapSqlParameterSource("rootDefinitionKeys", List.of(rootKey));
+  }
+
+  /** Both shapes forced on one scope: each one's answer, and each one's plans. */
+  private void recordBothShapes(Connection connection, IncidentChainQuery chains,
+      String rootKey) throws Exception {
+    IncidentListFilter scoped = rootScoped(rootKey);
+    Sort newestFirst = Sort.by(Sort.Order.desc("incidentTimestamp"));
+    List<String> definitionIds = chains.rootScope(scoped).definitionIds();
+    for (boolean forced : new boolean[] {true, false}) {
+      IncidentChainQuery.RootScope first = new IncidentChainQuery.RootScope(forced, definitionIds);
+      MapSqlParameterSource rootKeys = scopeParameters(rootKey, first);
+      String shape = forced ? "scope-first" : "per-chain";
+      long count = chains.count(scoped, first);
+      List<Incident> page = chains.page(scoped, first, newestFirst, 0, 50);
+      note("shape " + shape + " " + answerLine(rootKey, count, page));
+      SqlRecorder recorder = new SqlRecorder();
+      recorder.chainQuery().count(scoped, first);
+      explain(connection, "shape " + shape + " " + rootKey + ", count", recorder.sql, rootKeys);
+      recorder.chainQuery().page(scoped, first, newestFirst, 0, 50);
+      explain(connection, "shape " + shape + " " + rootKey + ", page", recorder.sql,
+          new MapSqlParameterSource(rootKeys.getValues()).addValue("offset", 0L)
+              .addValue("limit", 50));
+    }
+  }
+
+  /** The ladder's scopes, each older than every other chain: the per-chain shape's worst case. */
+  private static void loadLadder(Connection connection) throws Exception {
+    try (Statement statement = connection.createStatement()) {
+      int older = INCIDENTS + NARROW_OLD + 1;
+      for (int size : LADDER) {
+        loadNarrowScope(statement, "ladder" + size + "Flow", "lad" + size, size,
+            "now() - ((%d + g) || ' seconds')::interval".formatted(older));
+        older += size;
+      }
+      statement.execute("analyze");
+    }
+  }
+
+  /** The scope's answer on one line: equal in two runs means the same chains, same order. */
+  private static String answerLine(String rootKey, long count, List<Incident> firstPage) {
+    return "answer " + rootKey + ": count " + count + "; first page ids "
+        + firstPage.stream().map(Incident::getId).collect(Collectors.joining(",")) + "\n";
   }
 
   /** Appends to the report and writes the whole report at once, so it survives a later error. */
@@ -370,6 +476,17 @@ class IncidentGroupQueryPlanProbeIT {
 
   private static final class SqlRecorder {
     private String sql;
+    private final List<String> statements = new ArrayList<>();
+    private final List<String> definitionIds;
+
+    private SqlRecorder() {
+      this(List.of());
+    }
+
+    /** A recorder whose definition-id lookup answers with these ids. */
+    private SqlRecorder(List<String> definitionIds) {
+      this.definitionIds = definitionIds;
+    }
 
     private IncidentGroupRepository repository() {
       return new IncidentGroupRepository(template(), tables());
@@ -384,9 +501,14 @@ class IncidentGroupQueryPlanProbeIT {
         if (invocation.getArguments().length > 0
             && invocation.getArgument(0) instanceof String statement) {
           sql = statement;
+          statements.add(statement);
         }
-        // a count reads one number; every other call reads rows
-        return "queryForObject".equals(invocation.getMethod().getName()) ? 0L : List.of();
+        // a count reads one number, the definition lookup its ids; every other call reads rows
+        return switch (invocation.getMethod().getName()) {
+          case "queryForObject" -> 0L;
+          case "queryForList" -> definitionIds;
+          default -> List.of();
+        };
       });
     }
 

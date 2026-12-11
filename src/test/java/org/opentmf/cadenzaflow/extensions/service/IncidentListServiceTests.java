@@ -3,6 +3,7 @@ package org.opentmf.cadenzaflow.extensions.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
@@ -171,8 +172,12 @@ class IncidentListServiceTests {
     Incident origin = incident("inc-1", "inc-1");
     // The page is offset 20, limit 10: a total below 30 would be corrected by PageImpl to
     // offset + rows, so the fixture's chain count lies past the page.
-    when(chainQuery.count(chains)).thenReturn(37L);
-    when(chainQuery.page(eq(chains), any(Sort.class), eq(20L), eq(10))).thenReturn(List.of(origin));
+    IncidentChainQuery.RootScope small =
+        new IncidentChainQuery.RootScope(true, List.of("rootFlow:1:x"));
+    when(chainQuery.rootScope(chains)).thenReturn(small);
+    when(chainQuery.count(chains, small)).thenReturn(37L);
+    when(chainQuery.page(eq(chains), eq(small), any(Sort.class), eq(20L), eq(10)))
+        .thenReturn(List.of(origin));
     when(definitionLookup.byId("childFlow:8:x")).thenReturn(Optional.empty());
 
     Page<IncidentRow> page = page(chains);
@@ -180,7 +185,24 @@ class IncidentListServiceTests {
     assertThat(page.getTotalElements()).as("the total counts chains").isEqualTo(37);
     assertThat(page.getContent()).singleElement()
         .satisfies(row -> assertThat(row.originating()).isTrue());
+    verify(chainQuery, times(1)).rootScope(chains);
     verifyNoInteractions(query);
+  }
+
+  @Test
+  void rootCauseOnlyAsksTheScopeOnceAndHandsTheAnswerToCountAndPage() {
+    IncidentListFilter chains = new IncidentListFilter(
+        null, null, null, null, null, null, null, null, null, null, null, null, null, true,
+        List.of("rootFlow"));
+    IncidentChainQuery.RootScope wide =
+        new IncidentChainQuery.RootScope(false, List.of("rootFlow:1:x"));
+    when(chainQuery.rootScope(chains)).thenReturn(wide);
+
+    page(chains);
+
+    verify(chainQuery, times(1)).rootScope(chains);
+    verify(chainQuery).count(chains, wide);
+    verify(chainQuery).page(eq(chains), eq(wide), any(Sort.class), anyLong(), anyInt());
   }
 
   @Test
