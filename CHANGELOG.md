@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A release's SonarCloud gate and report describe the released commit**
+  (CF-ITS-RELEASE-PAGES-ANALYSIS-NAMES-THE-RELEASE-SHA-1). The release read the gate of
+  `develop`'s newest analysis, whatever commit that was: 1.6.0's described the merge before
+  its tag, which was analysed twelve minutes after the release ran. The gate now finds the
+  analysis whose revision is the tagged commit and reads that one; the report on the release
+  page names the commit, the analysis and its date. No analysis of the commit, no release:
+  it is dispatched again with its tag once the push build has analysed it.
 - **An engine counter no longer falls between two scrapes**
   (CF-AN-ENGINE-COUNTER-NEVER-GOES-DOWN-BETWEEN-TWO-SCRAPES-1). The engine's flush takes a
   pod's count out of memory before its rows are committed, so a scrape inside that gap read a

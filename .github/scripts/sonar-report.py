@@ -3,6 +3,11 @@
 
 Usage:
     sonar-report.py <project_status.json> <measures.json> <project_key> <branch>
+                    [<commit sha> <analysis key> <analysis date>]
+
+With the last three, the report says WHICH analysis it describes: the release gate
+passes the analysis of the released commit (sonar_analysis_of.py), so a release page
+names its commit and the numbers cannot belong to another one.
 
 Reads `api/qualitygates/project_status` and `api/measures/component` responses and
 writes Markdown to stdout. Two things the plain OK/ERROR line does not tell you and
@@ -90,6 +95,7 @@ def main():
     # The report carries ✅/❌; don't inherit a legacy console encoding.
     sys.stdout.reconfigure(encoding="utf-8")
     status_path, measures_path, project_key, branch = sys.argv[1:5]
+    analysed = sys.argv[5:8] if len(sys.argv) >= 8 else None
     with workspace_file(status_path).open(encoding="utf-8") as handle:
         project_status = json.load(handle)["projectStatus"]
     with workspace_file(measures_path).open(encoding="utf-8") as handle:
@@ -103,6 +109,10 @@ def main():
     print()
     print(f"[{project_key} on branch `{branch}`]({dashboard})")
     print()
+    if analysed:
+        sha, key, date = analysed
+        print(f"Analysis of commit `{sha}` (analysis `{key}`, {date}).")
+        print()
 
     failed = [c for c in project_status.get("conditions", []) if c.get("status") != "OK"]
     if failed:
@@ -124,6 +134,10 @@ def main():
     for heading, new_code in (("Overall", False), ("New code", True)):
         print(f"### {heading}")
         print()
+        if new_code and analysed:
+            print("SonarCloud keeps no history of new-code measures, so they read n/a here; "
+                  "the gate's conditions above are this analysis's new-code check.")
+            print()
         print("| Measure | Value |")
         print("|---|---|")
         for metric, label, is_new in METRICS:

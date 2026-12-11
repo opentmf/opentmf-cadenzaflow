@@ -48,6 +48,11 @@ env:
   # the report must describe the SAME branch: spelling the name out per call is
   # what once let the report quote `main`'s measures under a `develop` heading.
   SONAR_BRANCH: develop
+  # How long the gate waits for SonarCloud's analysis OF THE RELEASED COMMIT when the
+  # release is published before the push build has analysed it (~10-15 min after the
+  # push). 0 refuses at once; the release is then dispatched again with its tag once
+  # the analysis is there. The ONE value to change if the wait is ruled otherwise.
+  SONAR_ANALYSIS_WAIT_MINUTES: 0
   # Kept in step with the DNMS ci-v1 gate, so a local pre-cut scan on this version
   # predicts what the release run will say. A newer scanner can surface findings the
   # pinned one missed, which is the point: this gate should fail closed.
@@ -82,8 +87,12 @@ jobs:
       # fetched and possibly OK - was ever evaluated, skipping all six image builds
       # of a green release. Only the gate may stop a release; nothing rendered for
       # human eyes may.
-      - name: Evaluate the quality gate
-        id: gate
+      # The gate describes ONE analysis: the one of the commit being released, found by
+      # its revision. "The branch's latest" could be of an older commit (1.6.0's gate
+      # described 96ac2f4; the tag be91ec6 was analysed twelve minutes after it ran) or
+      # of a newer one (the next iteration). No analysis of the commit, no release.
+      - name: Find the analysis of the released commit
+        id: analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
@@ -92,8 +101,48 @@ jobs:
             echo "::error::SONAR_TOKEN is not set - the release gate cannot be evaluated"
             exit 1
           fi
-          curl -sSf -H "Authorization: Bearer ${SONAR_TOKEN}" \
-            "https://sonarcloud.io/api/qualitygates/project_status?projectKey=${SONAR_PROJECT_KEY}&branch=${SONAR_BRANCH}" \
+          SHA=$(git rev-parse HEAD)
+          # An analysis is never older than its commit: search from the commit's date.
+          SINCE=$(git log -1 --format=%cs HEAD)
+          DEADLINE=$(( $(date +%s) + SONAR_ANALYSIS_WAIT_MINUTES * 60 ))
+          while :; do
+            curl -sSf -G -H "Authorization: Bearer ${SONAR_TOKEN}" \
+              "https://sonarcloud.io/api/project_analyses/search" \
+              --data-urlencode "project=${SONAR_PROJECT_KEY}" \
+              --data-urlencode "branch=${SONAR_BRANCH}" \
+              --data-urlencode "from=${SINCE}" --data-urlencode "ps=500" \
+              -o analyses.json
+            rc=0
+            FOUND=$(python3 .github/scripts/sonar_analysis_of.py find analyses.json "$SHA") || rc=$?
+            if [ "$rc" -eq 0 ]; then break; fi
+            if [ "$rc" -ne 3 ]; then
+              echo "::error::Could not read SonarCloud's analyses (exit $rc)"; exit 1
+            fi
+            if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+              echo "::error::No SonarCloud analysis of ${SHA} on ${SONAR_BRANCH} yet - the release is gated on the commit it releases. Dispatch this workflow again with the tag once the push build has analysed it."
+              exit 1
+            fi
+            echo "No analysis of ${SHA} yet; checking again in 60 s"
+            sleep 60
+          done
+          read -r KEY DATE <<< "$FOUND"
+          echo "SonarCloud analysis of ${SHA}: ${KEY} (${DATE})"
+          {
+            echo "sha=${SHA}"
+            echo "key=${KEY}"
+            echo "date=${DATE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Evaluate the quality gate
+        id: gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          ANALYSIS_KEY: ${{ steps.analysis.outputs.key }}
+        run: |
+          set -euo pipefail
+          curl -sSf -G -H "Authorization: Bearer ${SONAR_TOKEN}" \
+            "https://sonarcloud.io/api/qualitygates/project_status" \
+            --data-urlencode "analysisId=${ANALYSIS_KEY}" \
             -o status.json
           STATUS=$(python3 -c 'import json;print(json.load(open("status.json"))["projectStatus"]["status"])')
           echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
@@ -107,13 +156,24 @@ jobs:
         continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          ANALYSIS_SHA: ${{ steps.analysis.outputs.sha }}
+          ANALYSIS_KEY: ${{ steps.analysis.outputs.key }}
+          ANALYSIS_DATE: ${{ steps.analysis.outputs.date }}
         run: |
           set -euo pipefail
-          curl -sSf -H "Authorization: Bearer ${SONAR_TOKEN}" \
-            "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&branch=${SONAR_BRANCH}&metricKeys=security_rating,reliability_rating,sqale_rating,vulnerabilities,bugs,code_smells,security_hotspots,coverage,duplicated_lines_density,new_coverage,new_violations,new_duplicated_lines_density" \
-            -o measures.json
+          # The measures recorded AT the gated analysis, not the branch's latest.
+          curl -sSf -G -H "Authorization: Bearer ${SONAR_TOKEN}" \
+            "https://sonarcloud.io/api/measures/search_history" \
+            --data-urlencode "component=${SONAR_PROJECT_KEY}" \
+            --data-urlencode "branch=${SONAR_BRANCH}" \
+            --data-urlencode "metrics=security_rating,reliability_rating,sqale_rating,vulnerabilities,bugs,code_smells,security_hotspots,coverage,duplicated_lines_density,new_coverage,new_violations,new_duplicated_lines_density" \
+            --data-urlencode "from=${ANALYSIS_DATE}" --data-urlencode "to=${ANALYSIS_DATE}" \
+            -o history.json
+          python3 .github/scripts/sonar_analysis_of.py measures history.json "${ANALYSIS_DATE}" \
+            > measures.json
           python3 .github/scripts/sonar-report.py status.json measures.json \
-            "${SONAR_PROJECT_KEY}" "${SONAR_BRANCH}" > sonar-report.md
+            "${SONAR_PROJECT_KEY}" "${SONAR_BRANCH}" \
+            "${ANALYSIS_SHA}" "${ANALYSIS_KEY}" "${ANALYSIS_DATE}" > sonar-report.md
           cat sonar-report.md >> "$GITHUB_STEP_SUMMARY"
 
       # Uploaded with the preinstalled gh CLI rather than a third-party release
