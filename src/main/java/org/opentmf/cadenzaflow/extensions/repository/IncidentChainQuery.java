@@ -100,15 +100,18 @@ public class IncidentChainQuery {
     if (!has(filter.rootProcessDefinitionKeyIn())) {
       return RootScope.PER_CHAIN;
     }
-    List<String> definitionIds = jdbc.queryForList("select ID_ from "
-        + sql.table(PROCESS_DEFINITION) + " where KEY_ in (:rootDefinitionKeys)",
+    // Built like count's and page's statements: constant text and the validated table prefix
+    // only; every value is a named parameter.
+    StringBuilder lookup = new StringBuilder("select ID_ from ")
+        .append(sql.table(PROCESS_DEFINITION)).append(" where KEY_ in (:rootDefinitionKeys)");
+    List<String> definitionIds = jdbc.queryForList(lookup.toString(),
         Map.of("rootDefinitionKeys", filter.rootProcessDefinitionKeyIn()), String.class);
     if (definitionIds.isEmpty()) {
       return RootScope.PER_CHAIN;
     }
-    String check = "select count(*) from (select PI.ID_ from " + rootPath()
-        + "\nfetch first :scopeRows rows only) SCOPE";
-    Long executions = jdbc.queryForObject(check, Map.of(
+    StringBuilder check = new StringBuilder("select count(*) from (select PI.ID_ from ")
+        .append(rootPath()).append("\nfetch first :scopeRows rows only) SCOPE");
+    Long executions = jdbc.queryForObject(check.toString(), Map.of(
         "rootDefinitionIds", definitionIds,
         "scopeRows", SCOPE_FIRST_BOUND + 1), Long.class);
     return new RootScope(executions != null && executions <= SCOPE_FIRST_BOUND, definitionIds);
