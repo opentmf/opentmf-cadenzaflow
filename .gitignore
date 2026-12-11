@@ -7,3 +7,7 @@ target/
 .claude/settings.json
 .claude/settings.local.json
 graphify-out/
+
+# Python bytecode cache: the release gate's helper and its cells (.github/scripts) run with
+# python3, which writes one beside them; never a source file.
+__pycache__/

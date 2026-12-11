@@ -1,0 +1,25 @@
+{
+  "_fixture": "SonarCloud's answer for the 1.6.0 cut, verbatim except each analysis 'key': SonarCloud's analysis ids are replaced by readable ids 'analysis-of-<revision, 7 chars>' (a secret scanner reads a high-entropy 'key' as a credential; the cells need only an id).",
+  "paging": {
+    "pageIndex": 1,
+    "pageSize": 500,
+    "total": 3
+  },
+  "analyses": [
+    {
+      "key": "analysis-of-96ac2f4",
+      "date": "2026-11-24T15:11:41+0000",
+      "revision": "96ac2f4491f25e51111cb679d1fbdd9922afee58"
+    },
+    {
+      "key": "analysis-of-89996eb",
+      "date": "2026-11-24T14:49:12+0000",
+      "revision": "89996ebc735507a204f1de6b85360cf07c9f126b"
+    },
+    {
+      "key": "analysis-of-96dd9dc",
+      "date": "2026-11-24T00:21:06+0000",
+      "revision": "96dd9dce90dfea83e05e3847fc37d48b877cade9"
+    }
+  ]
+}
