@@ -60,8 +60,11 @@ public class IncidentListService {
     List<Incident> incidents;
     if (filter.rootCauseOnly()) {
       // One row per chain: the stock query cannot say "id = rootCauseIncidentId".
-      total = chainQuery.count(filter);
-      incidents = chainQuery.page(filter, sort, pageable.getOffset(), pageable.getPageSize());
+      // The root scope's size is asked once, so count and page read with the same shape.
+      IncidentChainQuery.RootScope scope = chainQuery.rootScope(filter);
+      total = chainQuery.count(filter, scope);
+      incidents = chainQuery.page(
+          filter, scope, sort, pageable.getOffset(), pageable.getPageSize());
     } else {
       IncidentQuery query = buildQuery(filter);
       IncidentSortMapping.apply(query, sort);

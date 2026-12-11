@@ -64,6 +64,14 @@ public class IncidentChainQuery {
       Map.entry("configuration", "CONFIGURATION_"),
       Map.entry("tenantId", TENANT_ID));
 
+  /**
+   * The largest root scope, in executions under its root instances, that is resolved before
+   * the sort (see {@link #rootScope}). Read off the plan probe's ladder
+   * (IncidentGroupQueryPlanProbeIT): resolving a scope first costs about its size, so up to
+   * this bound it stays far under the per-chain shape's worst case, a narrow and old scope.
+   */
+  static final int SCOPE_FIRST_BOUND = 20_000;
+
   private final NamedParameterJdbcTemplate jdbc;
   private final EngineSqlSupport sql;
 
@@ -72,14 +80,48 @@ public class IncidentChainQuery {
     this.sql = sql;
   }
 
+  /**
+   * How this filter's root scope is read: resolved before the sort only when it holds at most
+   * {@link #SCOPE_FIRST_BOUND} executions. Asked once per list call and handed to {@link #count}
+   * and {@link #page}. The statement cannot tell the planner whether a key is narrow or wide,
+   * and each shape is fast for one and slow for the other: resolved first, a wide scope builds
+   * its whole set; tested per chain, a narrow and old scope walks almost every chain of the
+   * database before its page is full.
+   *
+   * <p>Two small queries. The keys are resolved to their definition ids first, so the scope is
+   * read from the root instances' own definition column, whose statistics the planner knows
+   * per definition; reached through the join with the definition table, it guessed. Then one
+   * check, which stops reading past the bound, measures the scope. Without a root key there is
+   * no scope and no query; without a definition of the keys the chains are tested per chain,
+   * which finds none. A definition deployed after the first query is in the next call's scope.
+   * </p>
+   */
+  public RootScope rootScope(IncidentListFilter filter) {
+    if (!has(filter.rootProcessDefinitionKeyIn())) {
+      return RootScope.PER_CHAIN;
+    }
+    List<String> definitionIds = jdbc.queryForList("select ID_ from "
+        + sql.table(PROCESS_DEFINITION) + " where KEY_ in (:rootDefinitionKeys)",
+        Map.of("rootDefinitionKeys", filter.rootProcessDefinitionKeyIn()), String.class);
+    if (definitionIds.isEmpty()) {
+      return RootScope.PER_CHAIN;
+    }
+    String check = "select count(*) from (select PI.ID_ from " + rootPath()
+        + "\nfetch first :scopeRows rows only) SCOPE";
+    Long executions = jdbc.queryForObject(check, Map.of(
+        "rootDefinitionIds", definitionIds,
+        "scopeRows", SCOPE_FIRST_BOUND + 1), Long.class);
+    return new RootScope(executions != null && executions <= SCOPE_FIRST_BOUND, definitionIds);
+  }
+
   /** The sortable field names, for the guard that keeps them equal to the stock mapping's. */
   public static Set<String> sortableFields() {
     return ORDER_COLUMN.keySet();
   }
 
-  /** How many chains match the filter. */
-  public long count(IncidentListFilter filter) {
-    Where where = where(filter);
+  /** How many chains match the filter; the scope as {@link #rootScope} answered. */
+  public long count(IncidentListFilter filter, RootScope scope) {
+    Where where = where(filter, scope);
     // Built like IncidentGroupRepository's statements: constant text, the validated table
     // prefix and the allowlisted sort columns only; every value is a named parameter.
     StringBuilder select = new StringBuilder("select count(*) from ")
@@ -89,8 +131,9 @@ public class IncidentChainQuery {
   }
 
   /** One page of the chains' originating incidents, in the list's sort order. */
-  public List<Incident> page(IncidentListFilter filter, Sort sort, long offset, int limit) {
-    Where where = where(filter);
+  public List<Incident> page(IncidentListFilter filter, RootScope scope, Sort sort,
+      long offset, int limit) {
+    Where where = where(filter, scope);
     Map<String, Object> params = new LinkedHashMap<>(where.params());
     params.put("offset", offset);
     params.put("limit", limit);
@@ -100,8 +143,13 @@ public class IncidentChainQuery {
     return jdbc.query(select.toString(), params, IncidentChainQuery::toIncident);
   }
 
-  /** The WHERE clause and its parameters; each filter with the stock query's semantics. */
+  /** The WHERE clause with the root scope tested per chain. */
   Where where(IncidentListFilter filter) {
+    return where(filter, RootScope.PER_CHAIN);
+  }
+
+  /** The WHERE clause and its parameters; each filter with the stock query's semantics. */
+  Where where(IncidentListFilter filter, RootScope scope) {
     StringBuilder text = new StringBuilder("where  RES.ID_ = RES.ROOT_CAUSE_INCIDENT_ID_\n");
     Map<String, Object> params = new LinkedHashMap<>();
     equalTo(text, params, INCIDENT_TYPE, "incidentType", filter.incidentType());
@@ -112,14 +160,23 @@ public class IncidentChainQuery {
     }
     if (has(filter.rootProcessDefinitionKeyIn())) {
       // The chain's ROOT instance, as the grouped report finds it: the failing instance's
-      // ROOT_PROC_INST_ID_, then that instance's definition.
-      text.append("and    exists (select 1 from ").append(sql.table(EXECUTION))
-          .append(" PI join ").append(sql.table(EXECUTION))
-          .append(" ROOT on ROOT.ID_ = PI.ROOT_PROC_INST_ID_ join ")
-          .append(sql.table(PROCESS_DEFINITION))
-          .append(" RD on RD.ID_ = ROOT.PROC_DEF_ID_ where PI.ID_ = RES.PROC_INST_ID_")
-          .append(" and RD.KEY_ in (:rootDefinitionKeys))\n");
-      params.put("rootDefinitionKeys", filter.rootProcessDefinitionKeyIn());
+      // ROOT_PROC_INST_ID_, then that instance's definition. Both shapes give the same chains.
+      if (scope.first()) {
+        // From the root definitions DOWN, each step on an engine index: the scope, then its
+        // incidents.
+        text.append("and    RES.PROC_INST_ID_ in (select PI.ID_ from ").append(rootPath())
+            .append(")\n");
+        params.put("rootDefinitionIds", scope.definitionIds());
+      } else {
+        // Per chain: the incidents are read in the list's order and each is tested.
+        text.append("and    exists (select 1 from ").append(sql.table(EXECUTION))
+            .append(" PI join ").append(sql.table(EXECUTION))
+            .append(" ROOT on ROOT.ID_ = PI.ROOT_PROC_INST_ID_ join ")
+            .append(sql.table(PROCESS_DEFINITION))
+            .append(" RD on RD.ID_ = ROOT.PROC_DEF_ID_ where PI.ID_ = RES.PROC_INST_ID_")
+            .append(" and RD.KEY_ in (:rootDefinitionKeys))\n");
+        params.put("rootDefinitionKeys", filter.rootProcessDefinitionKeyIn());
+      }
     }
     equalTo(text, params, PROCESS_DEFINITION_ID, "processDefinitionId", filter.processDefinitionId());
     equalTo(text, params, PROCESS_INSTANCE_ID, "processInstanceId", filter.processInstanceId());
@@ -139,6 +196,13 @@ public class IncidentChainQuery {
     equalTo(text, params, ROOT_CAUSE_INCIDENT_ID, "rootCauseIncidentId",
         filter.rootCauseIncidentId());
     return new Where(text.toString(), params);
+  }
+
+  /** The root definitions' root instances, and every execution under them. */
+  private String rootPath() {
+    return sql.table(EXECUTION) + " ROOT join " + sql.table(EXECUTION)
+        + " PI on PI.ROOT_PROC_INST_ID_ = ROOT.ID_"
+        + " where ROOT.PROC_DEF_ID_ in (:rootDefinitionIds) and ROOT.ID_ = ROOT.PROC_INST_ID_";
   }
 
   /** The sort as an ORDER BY, the id last as the tie-breaker so pages never overlap. */
@@ -162,6 +226,20 @@ public class IncidentChainQuery {
   }
 
   record Where(String sql, Map<String, Object> params) {}
+
+  /**
+   * A list call's root scope: whether it is resolved before the sort, and the root definition
+   * ids it is resolved from (empty when the call has no root key or no definition has it).
+   */
+  public record RootScope(boolean first, List<String> definitionIds) {
+
+    /** No scope resolved first: the chains are tested per chain, or there is no scope. */
+    public static final RootScope PER_CHAIN = new RootScope(false, List.of());
+
+    public RootScope {
+      definitionIds = List.copyOf(definitionIds);
+    }
+  }
 
   private static Incident toIncident(ResultSet rs, int rowNum) throws SQLException {
     IncidentEntity incident = new IncidentEntity();
