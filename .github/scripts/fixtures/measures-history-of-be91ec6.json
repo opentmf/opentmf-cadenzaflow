@@ -1,0 +1,114 @@
+{
+  "paging": {
+    "pageIndex": 1,
+    "pageSize": 100,
+    "total": 1
+  },
+  "measures": [
+    {
+      "metric": "vulnerabilities",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "metric": "security_hotspots",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "metric": "sqale_rating",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "1.0"
+        }
+      ]
+    },
+    {
+      "metric": "duplicated_lines_density",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "0.0"
+        }
+      ]
+    },
+    {
+      "metric": "new_duplicated_lines_density",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000"
+        }
+      ]
+    },
+    {
+      "metric": "new_violations",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000"
+        }
+      ]
+    },
+    {
+      "metric": "reliability_rating",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "1.0"
+        }
+      ]
+    },
+    {
+      "metric": "security_rating",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "1.0"
+        }
+      ]
+    },
+    {
+      "metric": "bugs",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "metric": "coverage",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "96.0"
+        }
+      ]
+    },
+    {
+      "metric": "new_coverage",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000"
+        }
+      ]
+    },
+    {
+      "metric": "code_smells",
+      "history": [
+        {
+          "date": "2026-11-24T15:27:04+0000",
+          "value": "1"
+        }
+      ]
+    }
+  ]
+}
