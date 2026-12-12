@@ -84,6 +84,16 @@ class EngineMetricsBridgeNeverFallsTests {
   }
 
   @Test
+  void anEngineWithoutAReporterId_saysAtInfoThatTheCountersReadEveryEnginesRows() {
+    rootStartsOver(100L);
+
+    LogLines.assertLine(logged.list, Level.INFO,
+        "The engine has no metrics reporter id; the engine counters read the rows of"
+            + " every engine on this database, so a sum over several pods counts each pod's"
+            + " work once per pod");
+  }
+
+  @Test
   void readsBelowTheHeldValue_writeOneWarnPerFlushPeriod() {
     FunctionCounter rootStarts = rootStartsOver(100L, 90L, 80L);
 
