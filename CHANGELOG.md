@@ -42,6 +42,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`cadenzaflow.engine.counter.read.below.held`** (tag `meter`) counts the reads of an engine
   counter that came in below its published value, with one WARN line per meter per flush
   period. A flat counter while it rises means counts were lost or not yet flushed.
+- **`cadenzaflow.login.refused`** (tag `reason`) counts the sign-ins the service refused: a
+  token sign-in refused (`cross_origin`, `no_user_claim`, `not_user_token`,
+  `invalid_id_token`), a session's token that could not be renewed (`reauthorize_expired`,
+  `authorize_failed`), and a signed-in user the engine's identity provider does not know
+  (`unknown_user`). Every reason starts at 0. Until now only the log showed a refusal.
+- **`cadenzaflow.job.priority.index.valid`** is 1 while the job-priority index is present and
+  valid and 0 while it is missing or invalid (PostgreSQL only). It starts from the check at
+  boot and reads the index's state again at most once per
+  `cadenzaflow.metrics.job-priority-index.reread-interval` (default 5 minutes), so its value
+  can be up to one interval old and a scrape costs no database query; a read that fails keeps
+  the last value and writes one WARN line.
 
 ## [1.6.0] - 2026-11-24
 
