@@ -99,6 +99,7 @@ class EngineMetricsBridgeNeverFallsTests {
         .first()
         .satisfies(e -> assertThat(e.getFormattedMessage()).contains(ROOT_STARTS));
     LogLines.assertLine(logged.list, Level.WARN,
-        "Engine counter {} read {} below its published value {}; it stays at {}");
+        "Engine counter {} read {} below its published value {}; it stays at {}"
+            + " until the stored sum passes it (counts lost or not yet flushed)");
   }
 }
