@@ -52,6 +52,12 @@ public final class RefusedLogins {
     }
   }
 
+  /**
+   * The counter for code the webapp creates by class name, which cannot be given one: its
+   * authentication provider. Set by the service's configuration; {@link #NONE} until then.
+   */
+  private static volatile RefusedLogins installed = NONE;
+
   private final Map<Reason, Counter> counters = new EnumMap<>(Reason.class);
 
   /**
@@ -67,6 +73,16 @@ public final class RefusedLogins {
           .description("Sign-ins this service refused, by reason")
           .register(registry));
     }
+  }
+
+  /** Makes the given counter the one {@link #installed()} returns. */
+  public static void install(RefusedLogins refusedLogins) {
+    installed = refusedLogins;
+  }
+
+  /** The installed counter, or {@link #NONE} when none is installed. */
+  public static RefusedLogins installed() {
+    return installed;
   }
 
   /** Counts one refusal for the given reason. */

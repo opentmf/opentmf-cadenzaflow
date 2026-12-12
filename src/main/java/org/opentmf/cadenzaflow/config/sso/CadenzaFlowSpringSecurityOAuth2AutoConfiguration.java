@@ -156,11 +156,14 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
 
   /**
    * The counter of refused sign-ins ({@link RefusedLogins}); it counts nothing when the
-   * service has no meter registry.
+   * service has no meter registry. It is also installed for the webapp's authentication
+   * provider, which the webapp creates by class name.
    */
   @Bean
   protected RefusedLogins refusedLogins(ObjectProvider<MeterRegistry> meterRegistry) {
-    return new RefusedLogins(meterRegistry.getIfAvailable());
+    RefusedLogins refusedLogins = new RefusedLogins(meterRegistry.getIfAvailable());
+    RefusedLogins.install(refusedLogins);
+    return refusedLogins;
   }
 
   @Bean

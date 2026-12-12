@@ -46,6 +46,7 @@ public class OAuth2AuthenticationProvider extends ContainerBasedAuthenticationPr
       // The engine webapp's filter would look the user up itself, get null and fail with an
       // NPE (500). Unsuccessful here makes it answer 401 instead.
       log.warn("Signed-in user '{}' is not in the engine's identity provider", camundaUserId);
+      RefusedLogins.installed().count(RefusedLogins.Reason.UNKNOWN_USER);
       return AuthenticationResult.unsuccessful();
     }
 

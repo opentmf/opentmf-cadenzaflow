@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import org.cadenzaflow.bpm.engine.ProcessEngine;
@@ -32,9 +33,11 @@ class OAuth2AuthenticationProviderTests {
   private final OAuth2AuthenticationProvider provider = new OAuth2AuthenticationProvider();
   private final MockHttpServletRequest request = new MockHttpServletRequest();
   private final ProcessEngine engine = mock(ProcessEngine.class, RETURNS_DEEP_STUBS);
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
   @BeforeEach
   void everyUserIsInTheDirectory() {
+    RefusedLogins.install(new RefusedLogins(registry));
     when(engine.getName()).thenReturn("default");
     when(engine.getIdentityService().createUserQuery().userId(anyString()).count())
         .thenReturn(1L);
@@ -43,6 +46,7 @@ class OAuth2AuthenticationProviderTests {
   @AfterEach
   void clearSecurityContext() {
     SecurityContextHolder.clearContext();
+    RefusedLogins.install(RefusedLogins.NONE);
   }
 
   @Test
@@ -110,6 +114,18 @@ class OAuth2AuthenticationProviderTests {
       lines.assertLine(Level.WARN,
           "Signed-in user '{}' is not in the engine's identity provider");
     }
+    assertEquals(1.0, unknownUsers(), "the unknown user is counted once");
+  }
+
+  @Test
+  void anUnknownUserWithNoCounterInstalledIsStillUnauthenticated() {
+    RefusedLogins.install(RefusedLogins.NONE);
+    when(engine.getIdentityService().createUserQuery().userId("stranger").count())
+        .thenReturn(0L);
+    authenticate("stranger");
+
+    assertFalse(provider.extractAuthenticatedUser(request, engine).isAuthenticated());
+    assertEquals(0.0, unknownUsers(), "nothing is counted when no counter is installed");
   }
 
   /** A session whose webapp authentication already names the user skips the lookup. */
@@ -124,6 +140,12 @@ class OAuth2AuthenticationProviderTests {
     authenticate("gokhan");
 
     assertTrue(provider.extractAuthenticatedUser(request, engine).isAuthenticated());
+    assertEquals(0.0, unknownUsers(), "a known user is no refusal");
+  }
+
+  private double unknownUsers() {
+    return registry.get(RefusedLogins.METER)
+        .tag(RefusedLogins.REASON_TAG, RefusedLogins.Reason.UNKNOWN_USER.tag()).counter().count();
   }
 
   private void authenticate(String name) {

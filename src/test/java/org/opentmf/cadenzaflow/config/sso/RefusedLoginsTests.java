@@ -5,9 +5,24 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class RefusedLoginsTests {
+
+  @AfterEach
+  void installNone() {
+    RefusedLogins.install(RefusedLogins.NONE);
+  }
+
+  @Test
+  void theInstalledCounterIsTheOneLastInstalled() {
+    RefusedLogins counted = new RefusedLogins(new SimpleMeterRegistry());
+
+    RefusedLogins.install(counted);
+
+    assertThat(RefusedLogins.installed()).isSameAs(counted);
+  }
 
   @Test
   void withoutARegistryNothingIsCountedAndNothingFails() {
