@@ -6,6 +6,7 @@ import jakarta.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Counts the sign-ins this service refuses, by a closed set of reasons, on one counter:
@@ -56,7 +57,7 @@ public final class RefusedLogins {
    * The counter for code the webapp creates by class name, which cannot be given one: its
    * authentication provider. Set by the service's configuration; {@link #NONE} until then.
    */
-  private static volatile RefusedLogins installed = NONE;
+  private static final AtomicReference<RefusedLogins> INSTALLED = new AtomicReference<>(NONE);
 
   private final Map<Reason, Counter> counters = new EnumMap<>(Reason.class);
 
@@ -77,12 +78,12 @@ public final class RefusedLogins {
 
   /** Makes the given counter the one {@link #installed()} returns. */
   public static void install(RefusedLogins refusedLogins) {
-    installed = refusedLogins;
+    INSTALLED.set(refusedLogins);
   }
 
   /** The installed counter, or {@link #NONE} when none is installed. */
   public static RefusedLogins installed() {
-    return installed;
+    return INSTALLED.get();
   }
 
   /** Counts one refusal for the given reason. */
