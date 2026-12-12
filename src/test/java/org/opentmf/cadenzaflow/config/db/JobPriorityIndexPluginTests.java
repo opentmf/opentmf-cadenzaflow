@@ -33,9 +33,9 @@ import org.cadenzaflow.bpm.engine.impl.db.sql.DbSqlSession;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.cadenzaflow.bpm.engine.impl.interceptor.CommandContext;
 import org.junit.jupiter.api.Test;
-import org.opentmf.cadenzaflow.LogLines;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.opentmf.cadenzaflow.LogLines;
 import org.slf4j.LoggerFactory;
 
 /**
