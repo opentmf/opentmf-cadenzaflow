@@ -35,6 +35,7 @@ import org.cadenzaflow.bpm.engine.impl.interceptor.CommandContext;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.opentmf.cadenzaflow.LogLines;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -132,6 +133,20 @@ class JobPriorityIndexPluginTests {
   }
 
   @Test
+  void anIndexStillInvalidAfterTheCreateIsAWarningNotABootFailure() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(null, Boolean.FALSE); // absent before, invalid after
+
+    try (LogLines lines = LogLines.capture(JobPriorityIndexPlugin.class)) {
+      assertThatCode(() -> plugin.postProcessEngineBuild(fixture.engine))
+          .doesNotThrowAnyException();
+      lines.assertLine(Level.WARN,
+          "Index {} is missing or invalid after creation attempt - priority-ordered job"
+              + " acquisition will sort without index support");
+    }
+  }
+
+  @Test
   void aFailingConnectionIsAWarningNotABootFailure() throws SQLException {
     ProcessEngineConfigurationImpl configuration = mock(ProcessEngineConfigurationImpl.class);
     when(configuration.getDatabaseType()).thenReturn("postgres");
@@ -142,7 +157,12 @@ class JobPriorityIndexPluginTests {
     ProcessEngine engine = mock(ProcessEngine.class);
     when(engine.getProcessEngineConfiguration()).thenReturn(configuration);
 
-    assertThatCode(() -> plugin.postProcessEngineBuild(engine)).doesNotThrowAnyException();
+    try (LogLines lines = LogLines.capture(JobPriorityIndexPlugin.class)) {
+      assertThatCode(() -> plugin.postProcessEngineBuild(engine)).doesNotThrowAnyException();
+      lines.assertLine(Level.WARN,
+          "Could not ensure index {} on {}.{} (SQLState {}): {} - priority-ordered job"
+              + " acquisition will sort without index support until the index is created");
+    }
   }
 
   @Test
@@ -171,10 +191,15 @@ class JobPriorityIndexPluginTests {
 
   @Test
   void aSchemaThatIsNotAPlainIdentifierIsNotInterpolatedIntoDdl() {
-    assertThat(
-            JobPriorityIndexPlugin.resolveSchema(
-                configurationWith("bad.name; drop table act_ru_job", null)))
-        .isNull();
+    try (LogLines lines = LogLines.capture(JobPriorityIndexPlugin.class)) {
+      assertThat(
+              JobPriorityIndexPlugin.resolveSchema(
+                  configurationWith("bad.name; drop table act_ru_job", null)))
+          .isNull();
+      lines.assertLine(Level.WARN,
+          "Configured schema '{}' is not a plain identifier; using the connection's"
+              + " current schema for {}");
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -347,11 +372,15 @@ class JobPriorityIndexPluginTests {
             .prepareStatement("select current_schema()"))
         .thenThrow(new SQLException("boom"));
 
-    assertThatCode(
-            () ->
-                new JobPriorityIndexPlugin.AdvisoryLockedSchemaOperations(delegate)
-                    .execute(commandContext))
-        .doesNotThrowAnyException();
+    try (LogLines lines = LogLines.capture(JobPriorityIndexPlugin.class)) {
+      assertThatCode(
+              () ->
+                  new JobPriorityIndexPlugin.AdvisoryLockedSchemaOperations(delegate)
+                      .execute(commandContext))
+          .doesNotThrowAnyException();
+      lines.assertLine(Level.WARN,
+          "Could not read current_schema() to verify the stated schema '{}': {}");
+    }
     verify(delegate).execute(commandContext);
   }
 

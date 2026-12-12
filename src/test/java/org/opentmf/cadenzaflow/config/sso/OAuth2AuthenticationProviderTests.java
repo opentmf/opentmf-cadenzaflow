@@ -8,6 +8,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import java.time.Instant;
 import java.util.List;
 import org.cadenzaflow.bpm.engine.ProcessEngine;
@@ -18,6 +19,7 @@ import org.cadenzaflow.bpm.webapp.impl.security.auth.UserAuthentication;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.opentmf.cadenzaflow.LogLines;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -103,7 +105,11 @@ class OAuth2AuthenticationProviderTests {
         .thenReturn(0L);
     authenticate("stranger");
 
-    assertFalse(provider.extractAuthenticatedUser(request, engine).isAuthenticated());
+    try (LogLines lines = LogLines.capture(OAuth2AuthenticationProvider.class)) {
+      assertFalse(provider.extractAuthenticatedUser(request, engine).isAuthenticated());
+      lines.assertLine(Level.WARN,
+          "Signed-in user '{}' is not in the engine's identity provider");
+    }
   }
 
   /** A session whose webapp authentication already names the user skips the lookup. */

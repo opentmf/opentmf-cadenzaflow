@@ -25,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.opentmf.cadenzaflow.LogLines;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -114,6 +115,9 @@ class IncidentLoggerTests {
     assertThat(captured.list).hasSize(1);
     ILoggingEvent event = captured.list.get(0);
     assertThat(event.getLevel()).isEqualTo(Level.WARN);
+    LogLines.assertLine(captured.list, Level.WARN,
+        "CadenzaFlow Incident: '{}' --> '{} (version {})' --> '{}'."
+            + " '{}', processInstanceId: '{}' and message: '{}'");
     assertThat(event.getFormattedMessage())
         .contains("orders.bar")
         .contains("Order fulfilment")

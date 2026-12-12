@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.opentmf.cadenzaflow.LogLines;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -137,7 +139,11 @@ class LoginWithTokenFilterTests {
     when(idTokenDecoder.decode("forged")).thenThrow(new BadJwtException("bad signature"));
     authenticate();
 
-    filter.doFilter(request, response, chain);
+    try (LogLines lines = LogLines.capture(LoginWithTokenFilter.class)) {
+      filter.doFilter(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Refused a token login for '{}': invalid {}: {}");
+    }
 
     assertEquals(401, response.getStatus());
     assertNull(request.getSession(false));
@@ -151,7 +157,11 @@ class LoginWithTokenFilterTests {
         .thenReturn(Optional.of("a service-account token, not a user token"));
     authenticate();
 
-    filter.doFilter(request, response, chain);
+    try (LogLines lines = LogLines.capture(LoginWithTokenFilter.class)) {
+      filter.doFilter(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Refused a token login for '{}': {}");
+    }
 
     assertEquals(401, response.getStatus());
     assertNull(request.getSession(false));
@@ -176,7 +186,12 @@ class LoginWithTokenFilterTests {
     LoginWithTokenFilter byUpn = new LoginWithTokenFilter(idTokenDecoder, userTokenPolicy, "upn");
     authenticate();
 
-    byUpn.doFilter(request, response, chain);
+    try (LogLines lines = LogLines.capture(LoginWithTokenFilter.class)) {
+      byUpn.doFilter(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Refused a token login for '{}': the token has no '{}' claim"
+              + " (cadenzaflow.sso.bearer-login.user-claim)");
+    }
 
     assertEquals(401, response.getStatus());
     assertNull(request.getSession(false));
@@ -198,7 +213,11 @@ class LoginWithTokenFilterTests {
     request.addHeader("Origin", "https://evil.example");
     authenticate();
 
-    filter.doFilter(request, response, chain);
+    try (LogLines lines = LogLines.capture(LoginWithTokenFilter.class)) {
+      filter.doFilter(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Refused a token login for '{}': cross-origin (Origin '{}', Sec-Fetch-Site '{}')");
+    }
 
     assertEquals(403, response.getStatus());
     assertNull(request.getSession(false));
@@ -210,7 +229,11 @@ class LoginWithTokenFilterTests {
     request.addHeader("Sec-Fetch-Site", "cross-site");
     authenticate();
 
-    filter.doFilter(request, response, chain);
+    try (LogLines lines = LogLines.capture(LoginWithTokenFilter.class)) {
+      filter.doFilter(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Refused a token login for '{}': cross-origin (Origin '{}', Sec-Fetch-Site '{}')");
+    }
 
     assertEquals(403, response.getStatus());
     assertNull(request.getSession(false));

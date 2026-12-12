@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.opentmf.cadenzaflow.LogLines;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -61,7 +63,11 @@ class AuthorizeTokenFilterTests {
     authenticate();
     when(clientManager.authorize(any())).thenReturn(null);
 
-    filter.doFilterInternal(request, response, chain);
+    try (LogLines lines = LogLines.capture(AuthorizeTokenFilter.class)) {
+      filter.doFilterInternal(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Authorize failed for '{}': could not re-authorize expired access token");
+    }
 
     verify(chain).doFilter(request, response);
     assertNull(SecurityContextHolder.getContext().getAuthentication());
@@ -73,7 +79,11 @@ class AuthorizeTokenFilterTests {
     OAuth2AuthorizedClient client = authorizedClient(Instant.now().minusSeconds(1));
     when(clientManager.authorize(any())).thenReturn(client);
 
-    filter.doFilterInternal(request, response, chain);
+    try (LogLines lines = LogLines.capture(AuthorizeTokenFilter.class)) {
+      filter.doFilterInternal(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Authorize failed for '{}': could not re-authorize expired access token");
+    }
 
     assertNull(SecurityContextHolder.getContext().getAuthentication());
   }
@@ -84,7 +94,11 @@ class AuthorizeTokenFilterTests {
     when(clientManager.authorize(any()))
         .thenThrow(new OAuth2AuthorizationException(new OAuth2Error("invalid_grant")));
 
-    filter.doFilterInternal(request, response, chain);
+    try (LogLines lines = LogLines.capture(AuthorizeTokenFilter.class)) {
+      filter.doFilterInternal(request, response, chain);
+      lines.assertLine(Level.WARN,
+          "Authorize failed for '{}': {}");
+    }
 
     verify(chain).doFilter(request, response);
     assertNull(SecurityContextHolder.getContext().getAuthentication());
