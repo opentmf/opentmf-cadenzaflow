@@ -1,11 +1,16 @@
 package org.opentmf.cadenzaflow.config.db;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.Nullable;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.Optional;
+import javax.sql.DataSource;
 import org.cadenzaflow.bpm.engine.ProcessEngine;
 import org.cadenzaflow.bpm.engine.ProcessEngineException;
 import org.cadenzaflow.bpm.engine.SchemaOperationsCommand;
@@ -15,6 +20,9 @@ import org.cadenzaflow.bpm.engine.impl.db.sql.DbSqlSessionFactory;
 import org.cadenzaflow.bpm.engine.impl.interceptor.CommandContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -81,6 +89,13 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
   /** Matches the identifier shape we will interpolate into DDL; anything else is skipped. */
   private static final String PLAIN_IDENTIFIER = "[A-Za-z_]\\w*";
 
+  /** The property naming the least time between two reads of the index's state. */
+  static final String REREAD_INTERVAL_PROPERTY =
+      "cadenzaflow.metrics.job-priority-index.reread-interval";
+
+  /** The re-read interval when the property is not set. */
+  static final Duration DEFAULT_REREAD_INTERVAL = Duration.ofMinutes(5);
+
   private static final String VALIDITY_SQL =
       """
       select i.indisvalid
@@ -91,6 +106,31 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
        where ci.relname = ? and ct.relname = ?
          and n.nspname = coalesce(?, current_schema())
       """;
+
+  @Nullable private final MeterRegistry meterRegistry;
+  private final Duration rereadInterval;
+
+  /** Publishes no gauge: for an engine built outside the service. */
+  public JobPriorityIndexPlugin() {
+    this((MeterRegistry) null, DEFAULT_REREAD_INTERVAL);
+  }
+
+  /**
+   * @param meterRegistry where the gauge {@value JobPriorityIndexGauge#METER} goes; without one
+   *     no gauge is published
+   * @param rereadInterval the least time between two reads of the index's state for the gauge
+   */
+  @Autowired
+  public JobPriorityIndexPlugin(
+      ObjectProvider<MeterRegistry> meterRegistry,
+      @Value("${" + REREAD_INTERVAL_PROPERTY + ":5m}") Duration rereadInterval) {
+    this(meterRegistry.getIfAvailable(), rereadInterval);
+  }
+
+  JobPriorityIndexPlugin(@Nullable MeterRegistry meterRegistry, Duration rereadInterval) {
+    this.meterRegistry = meterRegistry;
+    this.rereadInterval = rereadInterval;
+  }
 
   @Override
   public void preInit(ProcessEngineConfigurationImpl engineConfig) {
@@ -110,11 +150,12 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
       return;
     }
     String schema = resolveSchema(engineConfig);
+    boolean valid = false;
     try (Connection connection = engineConfig.getDataSource().getConnection()) {
       connection.setAutoCommit(true);
       acquireAdvisoryLock(connection);
       try {
-        ensureIndex(connection, schema);
+        valid = ensureIndex(connection, schema);
       } finally {
         releaseAdvisoryLock(connection);
       }
@@ -128,6 +169,27 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
           e instanceof SQLException sqlException ? sqlException.getSQLState() : "n/a",
           e.getMessage());
     }
+    publishGauge(engineConfig.getDataSource(), schema, valid);
+  }
+
+  /**
+   * Publishes {@value JobPriorityIndexGauge#METER}, starting from the result at boot and
+   * re-reading the index's state at most once per re-read interval.
+   */
+  private void publishGauge(DataSource dataSource, String schema, boolean validAtBoot) {
+    if (meterRegistry == null) {
+      return;
+    }
+    JobPriorityIndexGauge gauge = new JobPriorityIndexGauge(validAtBoot, () -> {
+      try (Connection connection = dataSource.getConnection()) {
+        return indexValidity(connection, schema).orElse(false);
+      }
+    }, rereadInterval, System::nanoTime);
+    Gauge.builder(JobPriorityIndexGauge.METER, gauge, JobPriorityIndexGauge::value)
+        .description("1 while the job-priority index is present and valid, 0 while it is"
+            + " missing or invalid; read at most once per " + REREAD_INTERVAL_PROPERTY)
+        .strongReference(true)
+        .register(meterRegistry);
   }
 
   // S2077 (dynamically formatted SQL): DDL cannot bind parameters, so the statements are
@@ -137,7 +199,7 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
   // aSchemaThatIsNotAPlainIdentifierIsNotInterpolatedIntoDdl unit test, whose input is
   // the injection-shaped "bad.name; drop table act_ru_job".
   @SuppressWarnings("java:S2077")
-  private void ensureIndex(Connection connection, String schema) throws SQLException {
+  private boolean ensureIndex(Connection connection, String schema) throws SQLException {
     String index = qualified(schema, INDEX_NAME);
     Optional<Boolean> validity = indexValidity(connection, schema);
     if (validity.isPresent() && Boolean.FALSE.equals(validity.get())) {
@@ -161,12 +223,13 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
     }
     if (indexValidity(connection, schema).orElse(false)) {
       log.info("Index {} is present and valid", index);
-    } else {
-      log.warn(
-          "Index {} is missing or invalid after creation attempt - priority-ordered job"
-              + " acquisition will sort without index support",
-          index);
+      return true;
     }
+    log.warn(
+        "Index {} is missing or invalid after creation attempt - priority-ordered job"
+            + " acquisition will sort without index support",
+        index);
+    return false;
   }
 
   /** Empty when the index does not exist; otherwise its {@code pg_index.indisvalid}. */

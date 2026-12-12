@@ -17,11 +17,14 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.List;
 import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSession;
@@ -49,6 +52,9 @@ import org.slf4j.LoggerFactory;
 class JobPriorityIndexPluginTests {
 
   private final JobPriorityIndexPlugin plugin = new JobPriorityIndexPlugin();
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+  private final JobPriorityIndexPlugin publishing =
+      new JobPriorityIndexPlugin(registry, Duration.ofMinutes(5));
 
   // -------------------------------------------------------------------------
   // Non-PostgreSQL: skipped, and a real boot stays healthy with the plugin on
@@ -173,6 +179,57 @@ class JobPriorityIndexPluginTests {
 
     assertThatCode(() -> plugin.postProcessEngineBuild(fixture.engine))
         .doesNotThrowAnyException();
+  }
+
+  // -------------------------------------------------------------------------
+  // The index gauge: its value at boot (re-reads: JobPriorityIndexGaugeTests)
+  // -------------------------------------------------------------------------
+
+  @Test
+  void aValidIndexAtBootPublishesOne() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(Boolean.TRUE, Boolean.TRUE);
+
+    publishing.postProcessEngineBuild(fixture.engine);
+
+    assertThat(indexGauge().value()).isEqualTo(1.0);
+  }
+
+  @Test
+  void anIndexStillInvalidAfterTheCreatePublishesZero() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(null, Boolean.FALSE);
+
+    publishing.postProcessEngineBuild(fixture.engine);
+
+    assertThat(indexGauge().value()).isEqualTo(0.0);
+  }
+
+  @Test
+  void anIndexThatCouldNotBeEnsuredPublishesZero() throws SQLException {
+    ProcessEngineConfigurationImpl configuration = mock(ProcessEngineConfigurationImpl.class);
+    when(configuration.getDatabaseType()).thenReturn("postgres");
+    DataSource dataSource = mock(DataSource.class);
+    when(configuration.getDataSource()).thenReturn(dataSource);
+    when(dataSource.getConnection()).thenThrow(new SQLException("boom", "08001"));
+    ProcessEngine engine = mock(ProcessEngine.class);
+    when(engine.getProcessEngineConfiguration()).thenReturn(configuration);
+
+    publishing.postProcessEngineBuild(engine);
+
+    assertThat(indexGauge().value()).isEqualTo(0.0);
+  }
+
+  @Test
+  void offPostgresNoGaugeIsPublished() {
+    ProcessEngineConfigurationImpl configuration = mock(ProcessEngineConfigurationImpl.class);
+    when(configuration.getDatabaseType()).thenReturn("h2");
+    ProcessEngine engine = mock(ProcessEngine.class);
+    when(engine.getProcessEngineConfiguration()).thenReturn(configuration);
+
+    publishing.postProcessEngineBuild(engine);
+
+    assertThat(registry.find(JobPriorityIndexGauge.METER).gauge()).isNull();
   }
 
   // -------------------------------------------------------------------------
@@ -387,6 +444,10 @@ class JobPriorityIndexPluginTests {
   // -------------------------------------------------------------------------
   // Fixtures
   // -------------------------------------------------------------------------
+
+  private Gauge indexGauge() {
+    return registry.get(JobPriorityIndexGauge.METER).gauge();
+  }
 
   private static ListAppender<ILoggingEvent> captureThePluginLog() {
     ListAppender<ILoggingEvent> captured = new ListAppender<>();
