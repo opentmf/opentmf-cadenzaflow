@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -23,6 +24,7 @@ import org.cadenzaflow.bpm.engine.batch.Batch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.opentmf.cadenzaflow.LogLines;
 import org.opentmf.cadenzaflow.extensions.config.IncidentOperationsProperties;
 import org.opentmf.cadenzaflow.extensions.model.incident.group.IncidentGroupRetryRequest;
 import org.opentmf.cadenzaflow.extensions.model.incident.group.IncidentGroupRetryResult;
@@ -184,6 +186,8 @@ class IncidentGroupRetryServiceTests {
     service.retry(request("failedExternalTask"));
 
     assertThat(captured.list).hasSize(1);
+    LogLines.assertLine(captured.list, Level.INFO,
+        "incident group retry by '{}': {} -> {} incidents, batches {}");
     assertThat(captured.list.get(0).getFormattedMessage())
         .contains("ops@example.com")
         .contains("orderFulfilment")

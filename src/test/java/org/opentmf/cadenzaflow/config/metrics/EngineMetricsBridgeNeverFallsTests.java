@@ -17,6 +17,7 @@ import org.cadenzaflow.bpm.engine.ProcessEngine;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.opentmf.cadenzaflow.LogLines;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -97,5 +98,7 @@ class EngineMetricsBridgeNeverFallsTests {
         .hasSize(1)
         .first()
         .satisfies(e -> assertThat(e.getFormattedMessage()).contains(ROOT_STARTS));
+    LogLines.assertLine(logged.list, Level.WARN,
+        "Engine counter {} read {} below its published value {}; it stays at {}");
   }
 }
