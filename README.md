@@ -1671,8 +1671,8 @@ table names in the default locale, so under a Turkish default it reads an existi
 missing and fails to start. It lower-cases variable type names the same way, so a variable typed
 `Integer` would be named `ınteger`. A stage's `JAVA_TOOL_OPTIONS` does not undo the pin, but
 `JVM_OPTS` and `DEBUG_OPTS` come after it on the command line, where a later `-D` of the same key
-wins: they must not set `user.language` to a language whose lower case of a capital `I` differs
-from English, which means Turkish (`tr`) or Azerbaijani (`az`). A unit test fails when either image's
+wins: they must not carry `user.language` or `user.country`; a Turkish (`tr`) or Azerbaijani (`az`)
+language there brings the fault back, since they lower-case a capital `I` differently. A unit test fails when either image's
 start command drops the pin. The integration build sets the same option; `-Dengine.locale.guard=`
 runs it without.
 
