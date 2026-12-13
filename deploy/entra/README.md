@@ -251,9 +251,16 @@ reference, resources and Ingress to your platform.
 
 Two settings that are easy to miss and both break sign-in:
 
-- **`SERVER_FORWARD_HEADERS_STRATEGY=framework`** — behind an Ingress or load
-  balancer, the service otherwise builds redirect URLs from the internal address and
-  Entra rejects them as unregistered.
+- **The Ingress's forwarded headers must be trusted** — behind an Ingress or load
+  balancer, the service builds redirect URLs from the `X-Forwarded-*` headers, and
+  otherwise from its internal address, which Entra rejects as unregistered. On
+  Kubernetes this needs no setting, provided the Ingress controller's address lies
+  inside `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` (by default the private ranges).
+  Outside Kubernetes, behind a proxy, set
+  `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=native`. Do not set the older
+  `SERVER_FORWARD_HEADERS_STRATEGY`: it is deprecated, and its `framework` value
+  takes the client address from the left end of `X-Forwarded-For`, which the
+  caller writes.
 - **`KEYCLOAK_URL_AUTH=https://login.microsoftonline.com`** — a historically-named
   key that is simply *the browser-facing authorization host for whichever provider
   is configured*. It is also what the web UI's content-security-policy permits the
@@ -322,7 +329,7 @@ Graph permissions from 1.5 are consented and working.
 | **500** `Attribute value for 'email' cannot be null` right after the Microsoft login | The signed-in account has no `mail` attribute, so Microsoft Graph's `/oidc/userinfo` omits the `email` claim that `..._USER_NAME_ATTRIBUTE` reads. Typical for guests and `#EXT#` accounts. **The plugin's UPN fallback does not cover this** — that fallback applies to the directory lookup, a later step the request never reaches | Give the account an **Email** in its Entra properties (no mailbox required), or sign in as an account that has one. Changing `..._USER_NAME_ATTRIBUTE` to `preferred_username` also works, at the cost of UPN-shaped engine user ids |
 | Boot fails: `Declare exactly one of 'jwk-set-uri' or 'issuers'` | The image's own single-issuer default is still set beside the issuer list | Keep `OPENTMF_SECURITY_JWK_SET_URI` present **and empty**, as shipped in the env file |
 | Sign-in redirect is blocked in the browser, nothing in the server log | `KEYCLOAK_URL_AUTH` still points at its default, so the page's content-security-policy forbids contacting Entra | Set it to `https://login.microsoftonline.com` |
-| Entra reports an unregistered reply URL | The service built the redirect from its internal address | Set `SERVER_FORWARD_HEADERS_STRATEGY=framework` |
+| Entra reports an unregistered reply URL | The service built the redirect from its internal address: it did not trust the Ingress's `X-Forwarded-*` headers | On Kubernetes, put the Ingress controller's range into `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` if it is not private; elsewhere set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=native` |
 | Sign-in lands on the wrong account | The browser reused an existing Microsoft session | Private window, or *Use another account* |
 | Directory reads fail after a clean start-up | Permissions added but consent never granted | **Grant admin consent** — 1.5 |
 | A user has more than ~200 groups | Entra replaces the groups claim with an overage link | Not an issue here — group membership is read from Graph, not from the token |

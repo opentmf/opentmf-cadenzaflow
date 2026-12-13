@@ -90,9 +90,12 @@ data:
   KEYCLOAK_URL_AUTH: "https://login.microsoftonline.com"
 
   # --- Behind an Ingress -----------------------------------------------------
-  # Without this, redirect URLs are built from the internal address and Entra
-  # rejects them as unregistered reply URLs.
-  SERVER_FORWARD_HEADERS_STRATEGY: framework
+  # Nothing to set: on Kubernetes the service takes the external host, port and
+  # scheme from the Ingress's X-Forwarded-* headers, so redirect URLs carry the
+  # external address. It trusts those headers only from an address inside
+  # SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES (by default the private ranges, which
+  # hold a cluster's pod addresses); set it to the Ingress controller's range if
+  # that range is not private.
 
   # --- Database --------------------------------------------------------------
   SPRING_DATASOURCE_URL: "jdbc:postgresql://<DB_HOST>:5432/<DB_NAME>?useUnicode=yes&characterEncoding=UTF-8&currentSchema=cadenzaflow"
