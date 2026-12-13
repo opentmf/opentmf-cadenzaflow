@@ -40,7 +40,10 @@ class ImageLanguagePinTests {
     assertThat(startCommandPinsTheLanguage(unpinned)).isFalse();
   }
 
-  /** True when the recipe has exactly one {@code ENTRYPOINT} and it starts with the pin. */
+  /**
+   * True when the recipe has exactly one {@code ENTRYPOINT} and it contains the pin, which
+   * places the language right after {@code exec java}, ahead of the variables.
+   */
   static boolean startCommandPinsTheLanguage(Path recipe) throws IOException {
     List<String> entrypoints = Files.readAllLines(recipe, StandardCharsets.UTF_8).stream()
         .filter(line -> line.startsWith("ENTRYPOINT"))
