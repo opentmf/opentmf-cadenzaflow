@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.cadenzaflow.bpm.engine.ProcessEngine;
 import org.cadenzaflow.bpm.engine.repository.Deployment;
 import org.cadenzaflow.bpm.engine.repository.ProcessDefinition;
@@ -182,6 +183,20 @@ class OpenTmfCadenzaFlowApplicationIT {
     Assertions.assertTrue(
         response.body().contains("cadenzaflow_engine_"),
         "expected the engine meters on the scrape endpoint, not just the JVM families");
+    // The service's own meters must reach the scrape too, not only the registry: the refused
+    // sign-ins counter (every reason registered at boot) and the job-priority index gauge
+    // (published on PostgreSQL, as here, and 1 once the boot has created the index). Both are
+    // checked, so a missing one never hides the other.
+    String body = response.body();
+    Pattern refusedLogins = Pattern.compile(
+        "(?m)^cadenzaflow_login_refused_total\\{[^}]*reason=\"unknown_user\"[^}]*\\} \\S+$");
+    Pattern indexValid = Pattern.compile(
+        "(?m)^cadenzaflow_job_priority_index_valid(\\{[^}]*\\})? 1\\.0$");
+    Assertions.assertAll(
+        () -> Assertions.assertTrue(refusedLogins.matcher(body).find(),
+            "expected cadenzaflow_login_refused_total with reason unknown_user on the scrape"),
+        () -> Assertions.assertTrue(indexValid.matcher(body).find(),
+            "expected cadenzaflow_job_priority_index_valid at 1 on the scrape"));
   }
 
   @Test
