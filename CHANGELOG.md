@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### BREAKING CHANGES
 
 - **The Entra deployment kit no longer sets `SERVER_FORWARD_HEADERS_STRATEGY=framework`.** A
-  deployment that re-applies `deploy/entra/kubernetes.yaml` moves to the platform's native
+  deployment that re-applies `deploy/entra/kubernetes.yaml` moves to the web server's own
   handling of the `X-Forwarded-*` headers, which are then trusted only from an address inside
   `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`. Its default is 10.0.0.0/8, 192.168.0.0/16,
   169.254.0.0/16, 100.64.0.0/10, fc00::/7, 172.16.0.0/12, ::1/128, 127.0.0.0/8 and fe80::/10.
@@ -17,7 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   range; otherwise redirect URLs carry the internal address and the Entra sign-in fails. A
   deployment that does not re-apply the file is unchanged. `SERVER_FORWARD_HEADERS_STRATEGY` is
   deprecated in Spring Boot 4.2.0; outside Kubernetes, behind a proxy, set
-  `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=native`.
+  `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server` (the values are `web-server`,
+  `framework` and `none`).
 
 ### Fixed
 
