@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,7 +25,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.Duration;
 import java.util.List;
 import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSession;
@@ -54,7 +54,7 @@ class JobPriorityIndexPluginTests {
   private final JobPriorityIndexPlugin plugin = new JobPriorityIndexPlugin();
   private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
   private final JobPriorityIndexPlugin publishing =
-      new JobPriorityIndexPlugin(registry, Duration.ofMinutes(5));
+      new JobPriorityIndexPlugin(registry);
 
   // -------------------------------------------------------------------------
   // Non-PostgreSQL: skipped, and a real boot stays healthy with the plugin on
@@ -182,7 +182,7 @@ class JobPriorityIndexPluginTests {
   }
 
   // -------------------------------------------------------------------------
-  // The index gauge: its value at boot (re-reads: JobPriorityIndexGaugeTests)
+  // The index gauge: set once at boot, never read again, absent off PostgreSQL
   // -------------------------------------------------------------------------
 
   @Test
@@ -193,6 +193,21 @@ class JobPriorityIndexPluginTests {
     publishing.postProcessEngineBuild(fixture.engine);
 
     assertThat(indexGauge().value()).isEqualTo(1.0);
+  }
+
+  @Test
+  void theBootValueIsServedWithoutReadingTheIndexAgain() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(Boolean.TRUE, Boolean.TRUE);
+    publishing.postProcessEngineBuild(fixture.engine);
+
+    double first = indexGauge().value();
+    double second = indexGauge().value();
+
+    assertThat(first).isEqualTo(1.0);
+    assertThat(second).isEqualTo(1.0);
+    // the two reads at boot (before and after the DDL), none for the scrapes
+    verify(fixture.validityStatement, times(2)).executeQuery();
   }
 
   @Test
@@ -229,7 +244,23 @@ class JobPriorityIndexPluginTests {
 
     publishing.postProcessEngineBuild(engine);
 
-    assertThat(registry.find(JobPriorityIndexGauge.METER).gauge()).isNull();
+    assertThat(registry.find(JobPriorityIndexPlugin.VALIDITY_METER).gauge()).isNull();
+  }
+
+  @Test
+  void aRealH2EngineBootPublishesNoGauge() {
+    StandaloneInMemProcessEngineConfiguration configuration =
+        new StandaloneInMemProcessEngineConfiguration();
+    configuration.setProcessEnginePlugins(List.of(publishing));
+    configuration.setJobExecutorActivate(false);
+    configuration.setJdbcUrl("jdbc:h2:mem:job-priority-index-gauge-test;DB_CLOSE_DELAY=-1");
+
+    ProcessEngine engine = configuration.buildProcessEngine();
+    try {
+      assertThat(registry.find(JobPriorityIndexPlugin.VALIDITY_METER).gauge()).isNull();
+    } finally {
+      engine.close();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -446,7 +477,7 @@ class JobPriorityIndexPluginTests {
   // -------------------------------------------------------------------------
 
   private Gauge indexGauge() {
-    return registry.get(JobPriorityIndexGauge.METER).gauge();
+    return registry.get(JobPriorityIndexPlugin.VALIDITY_METER).gauge();
   }
 
   private static ListAppender<ILoggingEvent> captureThePluginLog() {

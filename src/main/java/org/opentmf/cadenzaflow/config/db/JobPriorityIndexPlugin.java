@@ -8,9 +8,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.Duration;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.cadenzaflow.bpm.engine.ProcessEngine;
 import org.cadenzaflow.bpm.engine.ProcessEngineException;
 import org.cadenzaflow.bpm.engine.SchemaOperationsCommand;
@@ -22,7 +20,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -89,12 +86,11 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
   /** Matches the identifier shape we will interpolate into DDL; anything else is skipped. */
   private static final String PLAIN_IDENTIFIER = "[A-Za-z_]\\w*";
 
-  /** The property naming the least time between two reads of the index's state. */
-  static final String REREAD_INTERVAL_PROPERTY =
-      "cadenzaflow.metrics.job-priority-index.reread-interval";
-
-  /** The re-read interval when the property is not set. */
-  static final Duration DEFAULT_REREAD_INTERVAL = Duration.ofMinutes(5);
+  /**
+   * The gauge saying whether the index was present and valid when this engine booted:
+   * 1 or 0, set once at boot and never read again.
+   */
+  static final String VALIDITY_METER = "cadenzaflow.job.priority.index.valid";
 
   private static final String VALIDITY_SQL =
       """
@@ -108,28 +104,23 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
       """;
 
   @Nullable private final MeterRegistry meterRegistry;
-  private final Duration rereadInterval;
 
   /** Publishes no gauge: for an engine built outside the service. */
   public JobPriorityIndexPlugin() {
-    this((MeterRegistry) null, DEFAULT_REREAD_INTERVAL);
+    this((MeterRegistry) null);
   }
 
   /**
-   * @param meterRegistry where the gauge {@value JobPriorityIndexGauge#METER} goes; without one
-   *     no gauge is published
-   * @param rereadInterval the least time between two reads of the index's state for the gauge
+   * @param meterRegistry where the gauge {@value #VALIDITY_METER} goes; without one no gauge
+   *     is published
    */
   @Autowired
-  public JobPriorityIndexPlugin(
-      ObjectProvider<MeterRegistry> meterRegistry,
-      @Value("${" + REREAD_INTERVAL_PROPERTY + ":5m}") Duration rereadInterval) {
-    this(meterRegistry.getIfAvailable(), rereadInterval);
+  public JobPriorityIndexPlugin(ObjectProvider<MeterRegistry> meterRegistry) {
+    this(meterRegistry.getIfAvailable());
   }
 
-  JobPriorityIndexPlugin(@Nullable MeterRegistry meterRegistry, Duration rereadInterval) {
+  JobPriorityIndexPlugin(@Nullable MeterRegistry meterRegistry) {
     this.meterRegistry = meterRegistry;
-    this.rereadInterval = rereadInterval;
   }
 
   @Override
@@ -169,26 +160,23 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
           e instanceof SQLException sqlException ? sqlException.getSQLState() : "n/a",
           e.getMessage());
     }
-    publishGauge(engineConfig.getDataSource(), schema, valid);
+    publishGauge(valid);
   }
 
   /**
-   * Publishes {@value JobPriorityIndexGauge#METER}, starting from the result at boot and
-   * re-reading the index's state at most once per re-read interval.
+   * Publishes {@value #VALIDITY_METER} with the result at boot. The value is never read
+   * again: the index is created or repaired at boot, so a scrape costs no database call.
    */
-  private void publishGauge(DataSource dataSource, String schema, boolean validAtBoot) {
+  private void publishGauge(boolean validAtBoot) {
     if (meterRegistry == null) {
       return;
     }
-    JobPriorityIndexGauge gauge = new JobPriorityIndexGauge(validAtBoot, () -> {
-      try (Connection connection = dataSource.getConnection()) {
-        return indexValidity(connection, schema).orElse(false);
-      }
-    }, rereadInterval, System::nanoTime);
-    Gauge.builder(JobPriorityIndexGauge.METER, gauge, JobPriorityIndexGauge::value)
-        .description("1 while the job-priority index is present and valid, 0 while it is"
-            + " missing or invalid; read at most once per " + REREAD_INTERVAL_PROPERTY)
-        .strongReference(true)
+    double value = validAtBoot ? 1.0 : 0.0;
+    Gauge.builder(VALIDITY_METER, () -> value)
+        .description("1 if the job-priority index was present and valid when this engine"
+            + " booted, 0 if it was missing or invalid; the state at the last boot, and a"
+            + " restart creates or repairs the index. Published only on PostgreSQL; on other"
+            + " databases the meter is absent (the index is not created there).")
         .register(meterRegistry);
   }
 

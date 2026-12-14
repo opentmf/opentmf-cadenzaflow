@@ -1522,7 +1522,6 @@ Ingress). With one reachable address, only the issuer URL needs setting.
 | `CADENZAFLOW_BPM_WEBAPP_ENABLED` | Serve the web UIs on this pod. Turn it off on job pods — see §9.5 for which pods should carry the UI | `true` |
 | `CADENZAFLOW_BPM_METRICS_ENABLED` | Collect engine metrics at all. `false` also empties the nine `cadenzaflow.engine.*` counters | `true` |
 | `CADENZAFLOW_BPM_METRICS_DB_REPORTER_ACTIVATE` | Flush collected metrics to `ACT_RU_METER_LOG`. The flush runs every 15 minutes and that interval is not configurable — §9.1 | `true` |
-| `CADENZAFLOW_METRICS_JOBPRIORITYINDEX_REREADINTERVAL` | Least time between two reads of the job-priority index's state for the gauge `cadenzaflow.job.priority.index.valid`, and so the most its value can lag — §9.1. A duration (`5m`, `30s`) | `5m` |
 | `CADENZAFLOW_INCIDENTS_RETRY_CHUNK_SIZE` | Ids per engine batch for a group retry (§9.3). One batch per chunk, so a failing chunk does not stall the others | `20000` |
 
 > **Batch throughput is a separate, engine-wide knob.** The engine executes a batch
@@ -1681,7 +1680,9 @@ Beyond the standard JVM, HTTP and HikariCP meters that Spring Boot contributes, 
 service publishes **fifteen** meters of its own. Nine are cumulative counters read
 from the engine's own metrics store (`ACT_RU_METER_LOG`), two are live gauges
 queried at scrape time, two come from the script engine, one counts refused sign-ins
-and one says whether the job-priority index is in place.
+and one says whether the job-priority index was in place when the pod booted.
+Published only on PostgreSQL; on other databases the meter is absent (the index is not
+created there).
 
 Meter names are given here in Micrometer form. Prometheus renames them on the way
 out: dots become underscores and counters gain a `_total` suffix, so
@@ -1703,7 +1704,7 @@ out: dots become underscores and counters gain a `_total` suffix, so
 | `opentmf.graaljs.contexts.created` | counter | GraalJS polyglot contexts created for script evaluation |
 | `opentmf.graaljs.contexts.closed` | counter | GraalJS contexts closed. In steady state this tracks `.created`; a widening gap is a script-engine leak |
 | `cadenzaflow.login.refused` | counter | Sign-ins this pod refused, by tag `reason`: `cross_origin`, `no_user_claim`, `not_user_token`, `invalid_id_token` (a token sign-in refused), `reauthorize_expired`, `authorize_failed` (a session's token could not be renewed), `unknown_user` (a signed-in user the engine's identity provider does not know). Every reason is published at 0 from the start, so a rate can be taken at once. A rise in one reason usually means a misconfigured client or directory; each refusal also writes its own log line |
-| `cadenzaflow.job.priority.index.valid` | gauge | `1` while the job-priority index (`act_idx_job_priority`) is present and valid, `0` while it is missing or invalid — job acquisition then sorts without index support. PostgreSQL only. The value **can be up to one re-read interval old** (`CADENZAFLOW_METRICS_JOBPRIORITYINDEX_REREADINTERVAL`, default 5 minutes): it starts from the check at boot and is read again at most once per interval, so a scrape costs no database query in between and an index created by hand shows within one interval. A read that fails keeps the last value and writes one WARN line |
+| `cadenzaflow.job.priority.index.valid` | gauge | `1` if the job-priority index (`act_idx_job_priority`) was present and valid when this pod booted, `0` if it was missing or invalid — job acquisition then sorts without index support. Published only on PostgreSQL; on other databases the meter is absent (the index is not created there). The value is the index's state when this pod booted: an index dropped or made invalid by hand afterwards keeps reading 1 until the pod restarts, and at boot the service drops an invalid index and creates it again. So after a `0`, restart the pod; if it still reads `0`, the boot's WARN line names why the create failed. The value is set once, so a scrape costs no database query |
 
 > ### Each pod counts its own work: sum the counters over the pods.
 >

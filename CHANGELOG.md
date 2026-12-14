@@ -47,12 +47,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `invalid_id_token`), a session's token that could not be renewed (`reauthorize_expired`,
   `authorize_failed`), and a signed-in user the engine's identity provider does not know
   (`unknown_user`). Every reason starts at 0. Until now only the log showed a refusal.
-- **`cadenzaflow.job.priority.index.valid`** is 1 while the job-priority index is present and
-  valid and 0 while it is missing or invalid (PostgreSQL only). It starts from the check at
-  boot and reads the index's state again at most once per
-  `cadenzaflow.metrics.job-priority-index.reread-interval` (default 5 minutes), so its value
-  can be up to one interval old and a scrape costs no database query; a read that fails keeps
-  the last value and writes one WARN line.
+- **`cadenzaflow.job.priority.index.valid`** is 1 if the job-priority index was present and
+  valid when the pod booted and 0 if it was missing or invalid. Published only on PostgreSQL;
+  on other databases the meter is absent (the index is not created there). The value is the
+  state at the last boot: an index dropped or made invalid by hand afterwards keeps reading 1
+  until the pod restarts, and at boot the service drops an invalid index and creates it again.
+  It is set once, so a scrape costs no database query.
 
 ## [1.6.0] - 2026-11-24
 
