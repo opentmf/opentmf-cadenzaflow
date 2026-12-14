@@ -1315,7 +1315,7 @@ knowing; the shipped defaults live in
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | Active Spring profiles | — |
 | `LOGGING_CONFIG` | Path to your own Logback file | built-in |
-| `SERVER_FORWARD_HEADERS_STRATEGY` | Set to `framework` behind a reverse proxy or Ingress, so redirect URLs use the external host | `none` |
+| `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` | How `X-Forwarded-*` headers are honoured, so redirect URLs use the external host. Leave it unset on Kubernetes: the service then trusts those headers from `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` (by default the private ranges), which must hold the Ingress controller's address. Outside Kubernetes, behind a proxy, set `web-server`. Do not use the deprecated `SERVER_FORWARD_HEADERS_STRATEGY` (`framework` takes the client address from the caller-written left end of `X-Forwarded-For`), and never set both | unset: `web-server` on Kubernetes, none elsewhere |
 | `SERVER_MAX_HTTP_REQUEST_HEADER_SIZE` | Largest request header block Tomcat accepts; a larger one answers `400` before the application sees it | `32KB` |
 
 **Why the header limit is 32KB, not Spring's 8KB.** The engine is the one component that
