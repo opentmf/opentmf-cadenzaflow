@@ -15,6 +15,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
@@ -42,8 +44,9 @@ class LoginWithTokenFilterTests {
 
   private final JwtDecoder idTokenDecoder = mock(JwtDecoder.class);
   private final UserTokenPolicy userTokenPolicy = mock(UserTokenPolicy.class);
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
   private final LoginWithTokenFilter filter =
-      new LoginWithTokenFilter(idTokenDecoder, userTokenPolicy);
+      new LoginWithTokenFilter(idTokenDecoder, userTokenPolicy, null, new RefusedLogins(registry));
   private final MockHttpServletRequest request = new MockHttpServletRequest("POST",
       "/cadenzaflow/v1" + LoginWithTokenFilter.PATH);
   private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -93,6 +96,7 @@ class LoginWithTokenFilterTests {
     assertNull(details.idToken());
     assertFalse(details.openedAt().isAfter(Instant.now()));
     verifyNoInteractions(chain, idTokenDecoder);
+    assertEquals(0.0, refusedInAll(), "a session opened is no refusal");
   }
 
   @Test
@@ -148,6 +152,7 @@ class LoginWithTokenFilterTests {
     assertEquals(401, response.getStatus());
     assertNull(request.getSession(false));
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.INVALID_ID_TOKEN);
   }
 
   /** D-457: a client-credentials token, which /engine-rest accepts, opens no session. */
@@ -166,6 +171,7 @@ class LoginWithTokenFilterTests {
     assertEquals(401, response.getStatus());
     assertNull(request.getSession(false));
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.NOT_USER_TOKEN);
   }
 
   /** CF-5: bearer-login.user-claim names the session's user. */
@@ -183,7 +189,8 @@ class LoginWithTokenFilterTests {
 
   @Test
   void aTokenWithoutTheLoginUserClaimIsRefusedAndStoresNothing() throws Exception {
-    LoginWithTokenFilter byUpn = new LoginWithTokenFilter(idTokenDecoder, userTokenPolicy, "upn");
+    LoginWithTokenFilter byUpn = new LoginWithTokenFilter(
+        idTokenDecoder, userTokenPolicy, "upn", new RefusedLogins(registry));
     authenticate();
 
     try (LogLines lines = LogLines.capture(LoginWithTokenFilter.class)) {
@@ -196,6 +203,7 @@ class LoginWithTokenFilterTests {
     assertEquals(401, response.getStatus());
     assertNull(request.getSession(false));
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.NO_USER_CLAIM);
   }
 
   @Test
@@ -222,6 +230,7 @@ class LoginWithTokenFilterTests {
     assertEquals(403, response.getStatus());
     assertNull(request.getSession(false));
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.CROSS_ORIGIN);
   }
 
   @Test
@@ -237,6 +246,7 @@ class LoginWithTokenFilterTests {
 
     assertEquals(403, response.getStatus());
     assertNull(request.getSession(false));
+    assertRefusedOnce(RefusedLogins.Reason.CROSS_ORIGIN);
   }
 
   @Test
@@ -289,5 +299,17 @@ class LoginWithTokenFilterTests {
         .issuedAt(Instant.now())
         .expiresAt(Instant.now().plusSeconds(300))
         .build();
+  }
+
+  /** The refusal was counted once, under its own reason, and under no other. */
+  private void assertRefusedOnce(RefusedLogins.Reason reason) {
+    assertEquals(1.0, registry.get(RefusedLogins.METER)
+        .tag(RefusedLogins.REASON_TAG, reason.tag()).counter().count(), reason.tag());
+    assertEquals(1.0, refusedInAll(), "one refusal in all");
+  }
+
+  private double refusedInAll() {
+    return registry.find(RefusedLogins.METER).counters().stream()
+        .mapToDouble(Counter::count).sum();
   }
 }

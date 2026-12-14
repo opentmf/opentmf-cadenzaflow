@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +18,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -49,6 +52,9 @@ import org.slf4j.LoggerFactory;
 class JobPriorityIndexPluginTests {
 
   private final JobPriorityIndexPlugin plugin = new JobPriorityIndexPlugin();
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+  private final JobPriorityIndexPlugin publishing =
+      new JobPriorityIndexPlugin(registry);
 
   // -------------------------------------------------------------------------
   // Non-PostgreSQL: skipped, and a real boot stays healthy with the plugin on
@@ -173,6 +179,88 @@ class JobPriorityIndexPluginTests {
 
     assertThatCode(() -> plugin.postProcessEngineBuild(fixture.engine))
         .doesNotThrowAnyException();
+  }
+
+  // -------------------------------------------------------------------------
+  // The index gauge: set once at boot, never read again, absent off PostgreSQL
+  // -------------------------------------------------------------------------
+
+  @Test
+  void aValidIndexAtBootPublishesOne() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(Boolean.TRUE, Boolean.TRUE);
+
+    publishing.postProcessEngineBuild(fixture.engine);
+
+    assertThat(indexGauge().value()).isEqualTo(1.0);
+  }
+
+  @Test
+  void theBootValueIsServedWithoutReadingTheIndexAgain() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(Boolean.TRUE, Boolean.TRUE);
+    publishing.postProcessEngineBuild(fixture.engine);
+
+    double first = indexGauge().value();
+    double second = indexGauge().value();
+
+    assertThat(first).isEqualTo(1.0);
+    assertThat(second).isEqualTo(1.0);
+    // the two reads at boot (before and after the DDL), none for the scrapes
+    verify(fixture.validityStatement, times(2)).executeQuery();
+  }
+
+  @Test
+  void anIndexStillInvalidAfterTheCreatePublishesZero() throws SQLException {
+    PostgresFixture fixture = new PostgresFixture("cadenzaflow");
+    fixture.indexValidityReturns(null, Boolean.FALSE);
+
+    publishing.postProcessEngineBuild(fixture.engine);
+
+    assertThat(indexGauge().value()).isEqualTo(0.0);
+  }
+
+  @Test
+  void anIndexThatCouldNotBeEnsuredPublishesZero() throws SQLException {
+    ProcessEngineConfigurationImpl configuration = mock(ProcessEngineConfigurationImpl.class);
+    when(configuration.getDatabaseType()).thenReturn("postgres");
+    DataSource dataSource = mock(DataSource.class);
+    when(configuration.getDataSource()).thenReturn(dataSource);
+    when(dataSource.getConnection()).thenThrow(new SQLException("boom", "08001"));
+    ProcessEngine engine = mock(ProcessEngine.class);
+    when(engine.getProcessEngineConfiguration()).thenReturn(configuration);
+
+    publishing.postProcessEngineBuild(engine);
+
+    assertThat(indexGauge().value()).isEqualTo(0.0);
+  }
+
+  @Test
+  void offPostgresNoGaugeIsPublished() {
+    ProcessEngineConfigurationImpl configuration = mock(ProcessEngineConfigurationImpl.class);
+    when(configuration.getDatabaseType()).thenReturn("h2");
+    ProcessEngine engine = mock(ProcessEngine.class);
+    when(engine.getProcessEngineConfiguration()).thenReturn(configuration);
+
+    publishing.postProcessEngineBuild(engine);
+
+    assertThat(registry.find(JobPriorityIndexPlugin.VALIDITY_METER).gauge()).isNull();
+  }
+
+  @Test
+  void aRealH2EngineBootPublishesNoGauge() {
+    StandaloneInMemProcessEngineConfiguration configuration =
+        new StandaloneInMemProcessEngineConfiguration();
+    configuration.setProcessEnginePlugins(List.of(publishing));
+    configuration.setJobExecutorActivate(false);
+    configuration.setJdbcUrl("jdbc:h2:mem:job-priority-index-gauge-test;DB_CLOSE_DELAY=-1");
+
+    ProcessEngine engine = configuration.buildProcessEngine();
+    try {
+      assertThat(registry.find(JobPriorityIndexPlugin.VALIDITY_METER).gauge()).isNull();
+    } finally {
+      engine.close();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -387,6 +475,10 @@ class JobPriorityIndexPluginTests {
   // -------------------------------------------------------------------------
   // Fixtures
   // -------------------------------------------------------------------------
+
+  private Gauge indexGauge() {
+    return registry.get(JobPriorityIndexPlugin.VALIDITY_METER).gauge();
+  }
 
   private static ListAppender<ILoggingEvent> captureThePluginLog() {
     ListAppender<ILoggingEvent> captured = new ListAppender<>();

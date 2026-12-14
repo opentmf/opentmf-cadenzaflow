@@ -1,5 +1,8 @@
 package org.opentmf.cadenzaflow.config.db;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.Nullable;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -15,6 +18,8 @@ import org.cadenzaflow.bpm.engine.impl.db.sql.DbSqlSessionFactory;
 import org.cadenzaflow.bpm.engine.impl.interceptor.CommandContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -81,6 +86,12 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
   /** Matches the identifier shape we will interpolate into DDL; anything else is skipped. */
   private static final String PLAIN_IDENTIFIER = "[A-Za-z_]\\w*";
 
+  /**
+   * The gauge saying whether the index was present and valid when this engine booted:
+   * 1 or 0, set once at boot and never read again.
+   */
+  static final String VALIDITY_METER = "cadenzaflow.job.priority.index.valid";
+
   private static final String VALIDITY_SQL =
       """
       select i.indisvalid
@@ -91,6 +102,26 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
        where ci.relname = ? and ct.relname = ?
          and n.nspname = coalesce(?, current_schema())
       """;
+
+  @Nullable private final MeterRegistry meterRegistry;
+
+  /** Publishes no gauge: for an engine built outside the service. */
+  public JobPriorityIndexPlugin() {
+    this((MeterRegistry) null);
+  }
+
+  /**
+   * @param meterRegistry where the gauge {@value #VALIDITY_METER} goes; without one no gauge
+   *     is published
+   */
+  @Autowired
+  public JobPriorityIndexPlugin(ObjectProvider<MeterRegistry> meterRegistry) {
+    this(meterRegistry.getIfAvailable());
+  }
+
+  JobPriorityIndexPlugin(@Nullable MeterRegistry meterRegistry) {
+    this.meterRegistry = meterRegistry;
+  }
 
   @Override
   public void preInit(ProcessEngineConfigurationImpl engineConfig) {
@@ -110,11 +141,12 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
       return;
     }
     String schema = resolveSchema(engineConfig);
+    boolean valid = false;
     try (Connection connection = engineConfig.getDataSource().getConnection()) {
       connection.setAutoCommit(true);
       acquireAdvisoryLock(connection);
       try {
-        ensureIndex(connection, schema);
+        valid = ensureIndex(connection, schema);
       } finally {
         releaseAdvisoryLock(connection);
       }
@@ -128,6 +160,24 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
           e instanceof SQLException sqlException ? sqlException.getSQLState() : "n/a",
           e.getMessage());
     }
+    publishGauge(valid);
+  }
+
+  /**
+   * Publishes {@value #VALIDITY_METER} with the result at boot. The value is never read
+   * again: the index is created or repaired at boot, so a scrape costs no database call.
+   */
+  private void publishGauge(boolean validAtBoot) {
+    if (meterRegistry == null) {
+      return;
+    }
+    double value = validAtBoot ? 1.0 : 0.0;
+    Gauge.builder(VALIDITY_METER, () -> value)
+        .description("1 if the job-priority index was present and valid when this engine"
+            + " booted, 0 if it was missing or invalid; the state at the last boot, and a"
+            + " restart creates or repairs the index. Published only on PostgreSQL; on other"
+            + " databases the meter is absent (the index is not created there).")
+        .register(meterRegistry);
   }
 
   // S2077 (dynamically formatted SQL): DDL cannot bind parameters, so the statements are
@@ -137,7 +187,7 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
   // aSchemaThatIsNotAPlainIdentifierIsNotInterpolatedIntoDdl unit test, whose input is
   // the injection-shaped "bad.name; drop table act_ru_job".
   @SuppressWarnings("java:S2077")
-  private void ensureIndex(Connection connection, String schema) throws SQLException {
+  private boolean ensureIndex(Connection connection, String schema) throws SQLException {
     String index = qualified(schema, INDEX_NAME);
     Optional<Boolean> validity = indexValidity(connection, schema);
     if (validity.isPresent() && Boolean.FALSE.equals(validity.get())) {
@@ -161,12 +211,13 @@ public class JobPriorityIndexPlugin extends AbstractProcessEnginePlugin {
     }
     if (indexValidity(connection, schema).orElse(false)) {
       log.info("Index {} is present and valid", index);
-    } else {
-      log.warn(
-          "Index {} is missing or invalid after creation attempt - priority-ordered job"
-              + " acquisition will sort without index support",
-          index);
+      return true;
     }
+    log.warn(
+        "Index {} is missing or invalid after creation attempt - priority-ordered job"
+            + " acquisition will sort without index support",
+        index);
+    return false;
   }
 
   /** Empty when the index does not exist; otherwise its {@code pg_index.indisvalid}. */

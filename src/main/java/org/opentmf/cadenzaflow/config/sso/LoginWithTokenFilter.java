@@ -66,6 +66,7 @@ public class LoginWithTokenFilter extends OncePerRequestFilter {
   private final JwtDecoder idTokenDecoder;
   private final UserTokenPolicy userTokenPolicy;
   private final String userClaim;
+  private final RefusedLogins refused;
 
   /**
    * @param idTokenDecoder the decoder for the optional {@code X-ID-Token}: the issuers
@@ -85,9 +86,19 @@ public class LoginWithTokenFilter extends OncePerRequestFilter {
   public LoginWithTokenFilter(
       JwtDecoder idTokenDecoder, @Nullable UserTokenPolicy userTokenPolicy,
       @Nullable String userClaim) {
+    this(idTokenDecoder, userTokenPolicy, userClaim, RefusedLogins.NONE);
+  }
+
+  /**
+   * @param refused counts each refused token login by its reason ({@link RefusedLogins})
+   */
+  public LoginWithTokenFilter(
+      JwtDecoder idTokenDecoder, @Nullable UserTokenPolicy userTokenPolicy,
+      @Nullable String userClaim, RefusedLogins refused) {
     this.idTokenDecoder = idTokenDecoder;
     this.userTokenPolicy = userTokenPolicy;
     this.userClaim = userClaim;
+    this.refused = refused;
   }
 
   @Override
@@ -105,6 +116,7 @@ public class LoginWithTokenFilter extends OncePerRequestFilter {
         log.warn("Refused a token login for '{}': cross-origin (Origin '{}', Sec-Fetch-Site '{}')",
             token.getName(), request.getHeader("Origin"), request.getHeader("Sec-Fetch-Site"));
       }
+      refused.count(RefusedLogins.Reason.CROSS_ORIGIN);
       SecurityContextHolder.clearContext();
       response.setStatus(HttpServletResponse.SC_FORBIDDEN);
       return;
@@ -116,6 +128,7 @@ public class LoginWithTokenFilter extends OncePerRequestFilter {
       if (user == null || user.isBlank()) {
         log.warn("Refused a token login for '{}': the token has no '{}' claim"
             + " (cadenzaflow.sso.bearer-login.user-claim)", principal, userClaim);
+        refused.count(RefusedLogins.Reason.NO_USER_CLAIM);
         SecurityContextHolder.clearContext();
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         return;
@@ -126,6 +139,7 @@ public class LoginWithTokenFilter extends OncePerRequestFilter {
       if (refusal.isPresent()) {
         String reason = refusal.get();
         log.warn("Refused a token login for '{}': {}", user, reason);
+        refused.count(RefusedLogins.Reason.NOT_USER_TOKEN);
         SecurityContextHolder.clearContext();
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         return;
@@ -138,6 +152,7 @@ public class LoginWithTokenFilter extends OncePerRequestFilter {
       } catch (JwtException e) {
         log.warn("Refused a token login for '{}': invalid {}: {}",
             token.getName(), ID_TOKEN_HEADER, e.getMessage());
+        refused.count(RefusedLogins.Reason.INVALID_ID_TOKEN);
         SecurityContextHolder.clearContext();
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         return;

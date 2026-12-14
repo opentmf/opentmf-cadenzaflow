@@ -3,6 +3,7 @@ package org.opentmf.cadenzaflow.config.sso;
 import static org.springframework.security.config.Customizer.withDefaults;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
@@ -25,6 +26,7 @@ import org.opentmf.security.jwks.TrustedIssuerKeys;
 import org.opentmf.security.model.OpenTmfSecurityProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.security.oauth2.client.autoconfigure.ConditionalOnOAuth2ClientRegistrationProperties;
@@ -152,10 +154,23 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
     return resolver;
   }
 
+  /**
+   * The counter of refused sign-ins ({@link RefusedLogins}); it counts nothing when the
+   * service has no meter registry. It is also installed for the webapp's authentication
+   * provider, which the webapp creates by class name.
+   */
   @Bean
-  protected AuthorizeTokenFilter authorizeTokenFilter(OAuth2AuthorizedClientManager clientManager) {
+  protected RefusedLogins refusedLogins(ObjectProvider<MeterRegistry> meterRegistry) {
+    RefusedLogins refusedLogins = new RefusedLogins(meterRegistry.getIfAvailable());
+    RefusedLogins.install(refusedLogins);
+    return refusedLogins;
+  }
+
+  @Bean
+  protected AuthorizeTokenFilter authorizeTokenFilter(
+      OAuth2AuthorizedClientManager clientManager, RefusedLogins refusedLogins) {
     log.debug("Registering AuthorizeTokenFilter");
-    return new AuthorizeTokenFilter(clientManager, bearerSessionMax);
+    return new AuthorizeTokenFilter(clientManager, bearerSessionMax, refusedLogins);
   }
 
   /**
@@ -301,7 +316,7 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
       HttpSecurity http, ServletJwtSupport servletJwtSupport,
       TrustedIssuerKeys trustedIssuerKeys,
       ClientRegistrationRepository clientRegistrationRepository,
-      OpenTmfSecurityProperties openTmfSecurityProperties) {
+      OpenTmfSecurityProperties openTmfSecurityProperties, RefusedLogins refusedLogins) {
     http.securityMatcher(PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, LoginWithTokenFilter.PATH))
         .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
@@ -321,7 +336,7 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
                   userTokenOnly
                       ? new UserTokenPolicy(openTmfSecurityProperties, bearerLoginUserClaim)
                       : null,
-                  bearerLoginUserClaim),
+                  bearerLoginUserClaim, refusedLogins),
               AuthorizationFilter.class);
     }
     return http.build();

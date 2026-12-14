@@ -1,5 +1,6 @@
 package org.opentmf.cadenzaflow.config.sso;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -11,6 +12,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
@@ -36,7 +39,9 @@ class AuthorizeTokenFilterTests {
 
   private final OAuth2AuthorizedClientManager clientManager =
       mock(OAuth2AuthorizedClientManager.class);
-  private final AuthorizeTokenFilter filter = new AuthorizeTokenFilter(clientManager);
+  private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+  private final AuthorizeTokenFilter filter = new AuthorizeTokenFilter(
+      clientManager, SsoProperties.DEFAULT_BEARER_SESSION_MAX, new RefusedLogins(registry));
   private final MockHttpServletRequest request = new MockHttpServletRequest();
   private final MockHttpServletResponse response = new MockHttpServletResponse();
   private final FilterChain chain = mock(FilterChain.class);
@@ -56,6 +61,7 @@ class AuthorizeTokenFilterTests {
 
     verify(chain).doFilter(request, response);
     assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+    assertEquals(0.0, refusedInAll(), "a kept session is no refusal");
   }
 
   @Test
@@ -71,6 +77,7 @@ class AuthorizeTokenFilterTests {
 
     verify(chain).doFilter(request, response);
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.REAUTHORIZE_EXPIRED);
   }
 
   @Test
@@ -86,6 +93,7 @@ class AuthorizeTokenFilterTests {
     }
 
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.REAUTHORIZE_EXPIRED);
   }
 
   @Test
@@ -102,6 +110,7 @@ class AuthorizeTokenFilterTests {
 
     verify(chain).doFilter(request, response);
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertRefusedOnce(RefusedLogins.Reason.AUTHORIZE_FAILED);
   }
 
   @Test
@@ -213,5 +222,17 @@ class AuthorizeTokenFilterTests {
             OAuth2AccessToken.TokenType.BEARER, "token", Instant.now().minusSeconds(60), expiresAt);
     when(client.getAccessToken()).thenReturn(accessToken);
     return client;
+  }
+
+  /** The refusal was counted once, under its own reason, and under no other. */
+  private void assertRefusedOnce(RefusedLogins.Reason reason) {
+    assertEquals(1.0, registry.get(RefusedLogins.METER)
+        .tag(RefusedLogins.REASON_TAG, reason.tag()).counter().count(), reason.tag());
+    assertEquals(1.0, refusedInAll(), "one refusal in all");
+  }
+
+  private double refusedInAll() {
+    return registry.find(RefusedLogins.METER).counters().stream()
+        .mapToDouble(Counter::count).sum();
   }
 }

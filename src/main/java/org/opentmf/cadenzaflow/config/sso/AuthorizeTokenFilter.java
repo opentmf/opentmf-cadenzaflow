@@ -52,6 +52,7 @@ public class AuthorizeTokenFilter extends OncePerRequestFilter {
   private static final Logger log = LoggerFactory.getLogger(AuthorizeTokenFilter.class);
   private final OAuth2AuthorizedClientManager clientManager;
   private final Duration bearerSessionMax;
+  private final RefusedLogins refused;
 
   public AuthorizeTokenFilter(OAuth2AuthorizedClientManager clientManager) {
     this(clientManager, SsoProperties.DEFAULT_BEARER_SESSION_MAX);
@@ -63,8 +64,19 @@ public class AuthorizeTokenFilter extends OncePerRequestFilter {
    */
   public AuthorizeTokenFilter(
       OAuth2AuthorizedClientManager clientManager, Duration bearerSessionMax) {
+    this(clientManager, bearerSessionMax, RefusedLogins.NONE);
+  }
+
+  /**
+   * @param refused counts each failed authorize of a session's token by its reason
+   *     ({@link RefusedLogins})
+   */
+  public AuthorizeTokenFilter(
+      OAuth2AuthorizedClientManager clientManager, Duration bearerSessionMax,
+      RefusedLogins refused) {
     this.clientManager = clientManager;
     this.bearerSessionMax = bearerSessionMax;
+    this.refused = refused;
   }
 
   @Override
@@ -127,6 +139,7 @@ public class AuthorizeTokenFilter extends OncePerRequestFilter {
       var res = clientManager.authorize(authRequest);
       if (res == null || hasTokenExpired(res.getAccessToken())) {
         log.warn("Authorize failed for '{}': could not re-authorize expired access token", name);
+        refused.count(RefusedLogins.Reason.REAUTHORIZE_EXPIRED);
         clearContext(request);
       } else {
         log.debug(
@@ -136,6 +149,7 @@ public class AuthorizeTokenFilter extends OncePerRequestFilter {
       }
     } catch (OAuth2AuthorizationException e) {
       log.warn("Authorize failed for '{}': {}", name, e.getMessage());
+      refused.count(RefusedLogins.Reason.AUTHORIZE_FAILED);
       clearContext(request);
     }
   }

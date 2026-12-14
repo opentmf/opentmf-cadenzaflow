@@ -1677,9 +1677,12 @@ Probes are `:16000/actuator/health/liveness` and `/readiness`. Prometheus scrape
 `:16000/actuator/prometheus`.
 
 Beyond the standard JVM, HTTP and HikariCP meters that Spring Boot contributes, the
-service publishes **thirteen** meters of its own. Nine are cumulative counters read
+service publishes **fifteen** meters of its own. Nine are cumulative counters read
 from the engine's own metrics store (`ACT_RU_METER_LOG`), two are live gauges
-queried at scrape time, and two come from the script engine.
+queried at scrape time, two come from the script engine, one counts refused sign-ins
+and one says whether the job-priority index was in place when the pod booted.
+Published only on PostgreSQL; on other databases the meter is absent (the index is not
+created there).
 
 Meter names are given here in Micrometer form. Prometheus renames them on the way
 out: dots become underscores and counters gain a `_total` suffix, so
@@ -1700,6 +1703,8 @@ out: dots become underscores and counters gain a `_total` suffix, so
 | `cadenzaflow.engine.incidents.open` | gauge | Incidents currently open — **the number to alert on** |
 | `opentmf.graaljs.contexts.created` | counter | GraalJS polyglot contexts created for script evaluation |
 | `opentmf.graaljs.contexts.closed` | counter | GraalJS contexts closed. In steady state this tracks `.created`; a widening gap is a script-engine leak |
+| `cadenzaflow.login.refused` | counter | Sign-ins this pod refused, by tag `reason`: `cross_origin`, `no_user_claim`, `not_user_token`, `invalid_id_token` (a token sign-in refused), `reauthorize_expired`, `authorize_failed` (a session's token could not be renewed), `unknown_user` (a signed-in user the engine's identity provider does not know). Every reason is published at 0 from the start, so a rate can be taken at once. A rise in one reason usually means a misconfigured client or directory; each refusal also writes its own log line |
+| `cadenzaflow.job.priority.index.valid` | gauge | `1` if the job-priority index (`act_idx_job_priority`) was present and valid when this pod booted, `0` if it was missing or invalid — job acquisition then sorts without index support. Published only on PostgreSQL; on other databases the meter is absent (the index is not created there). The value is the index's state when this pod booted: an index dropped or made invalid by hand afterwards keeps reading 1 until the pod restarts, and at boot the service drops an invalid index and creates it again. So after a `0`, restart the pod; if it still reads `0`, the boot's WARN line names why the create failed. The value is set once, so a scrape costs no database query |
 
 > ### Each pod counts its own work: sum the counters over the pods.
 >
