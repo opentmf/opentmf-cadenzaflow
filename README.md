@@ -146,6 +146,7 @@ published through an Ingress.
 | `:8080/cadenzaflow/v1/app/cockpit` | Cockpit — monitoring and operations UI | browser, SSO login |
 | `:8080/cadenzaflow/v1/app/tasklist` | Tasklist — human task UI | browser, SSO login |
 | `:8080/cadenzaflow/v1/app/admin` | Admin — users, groups, authorizations | browser, SSO login |
+| `:8080/cadenzaflow/v1/health` | The service's status word, `{"status":"UP"}` (§9.1) | bearer token with `reader`, `writer` or `admin` |
 | `:16000/actuator/health/liveness`, `/readiness` | Kubernetes probes | anonymous |
 | `:16000/actuator/prometheus` | Prometheus scrape endpoint | anonymous |
 | `:16000/actuator/metrics/**`, `/loggers/**` | Metrics; runtime log-level changes | anonymous |
@@ -234,6 +235,7 @@ caller needs **any one** of them.
 | `POST` | `/engine-rest/**` | `writer`, `admin` | starting, completing, correlating |
 | `PUT` | `/engine-rest/**` | `writer`, `admin` | modifying |
 | `DELETE` | `/engine-rest/**` | `writer`, `admin` | deleting instances, deployments |
+| `GET` | `/health` | `reader`, `writer`, `admin` | the status word alone (§9.1); never a component or a detail |
 | `POST` | `/engine-rest/extensions/incident/retry` | `writer`, `admin` | bulk incident retry (§9.3). Shipped with the same roles as the POST wildcard, as a **dedicated rule listed before the wildcards** so a deployment can tighten this one operation (e.g. `admin` only) without touching them |
 | `GET` | `/engine-rest/user/**`, `/group/**`, `/identity/**`, `/tenant/**` | `admin` | identity administration is a console concern (`/api/*`), not an API one. Listed **before** the wildcards; behind them alone, any `reader` token enumerates every user the identity provider knows |
 | `GET`/`POST`/`PUT`/`DELETE` | `/engine-rest/authorization`, `/authorization/**` | `admin` | the engine's authorization model — reading it maps the ACL, writing it edits grants. Every method is closed, not only the writes |
@@ -1680,6 +1682,14 @@ runs it without.
 
 Probes are `:16000/actuator/health/liveness` and `/readiness`. Prometheus scrapes
 `:16000/actuator/prometheus`.
+
+`GET :8080/cadenzaflow/v1/health` answers `200` with exactly `{"status":"UP"}` to a token with a
+read role (`reader`, `writer` or `admin`), `401` without a token and `403` without a read role. It
+is the health group `status` (`include: ping`), so `UP` means that the service answers; it says
+nothing about the database or any other component, and no component or detail is ever shown. The
+probes stay on the management port. A deployment that writes its own `opentmf.security` block adds
+the rule `{ method: GET, path: /health, roles: [...] }` in its own role names, as the image does in
+`config-security.yml`; without it the path is refused.
 
 Beyond the standard JVM, HTTP and HikariCP meters that Spring Boot contributes, the
 service publishes **fifteen** meters of its own. Nine are cumulative counters read

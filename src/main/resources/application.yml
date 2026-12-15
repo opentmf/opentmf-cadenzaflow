@@ -109,6 +109,17 @@ management:
       probes:
         enabled: true
       show-details: always
+      group:
+        status:
+          # The status word alone on the application port, at the context path + /health, for
+          # consoles that show whether the service is up. `ping` answers UP whenever the service
+          # answers: it says nothing about the database. Never a component or a detail; the
+          # actuator itself stays on the management port. Access: config-security.yml (a read
+          # role). HealthPathIT.
+          include: ping
+          show-components: never
+          show-details: never
+          additional-path: "server:/health"
   server:
     base-path: /
     port: 16000

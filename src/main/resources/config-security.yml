@@ -35,6 +35,11 @@ opentmf:
       # matches is unreachable and silently does nothing. Keep specific rules
       # above the /engine-rest/** wildcards.
       #
+      # The health group's application-port path (application.yml, `status`): the status
+      # word alone, for any read role. The probes read the management port's open
+      # /actuator/health instead. A deployment that writes its own block adds this rule too.
+      - { method: GET,    path: /health,                       roles: [ reader, writer, admin ] }
+      #
       # Group retry (this service's own endpoint inside the engine REST app,
       # README §9.3). Same roles as the POST wildcard below on purpose: the
       # dedicated rule exists so a deployment can tighten this one operation
