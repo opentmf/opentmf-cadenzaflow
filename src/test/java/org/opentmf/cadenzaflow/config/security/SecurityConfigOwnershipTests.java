@@ -170,6 +170,25 @@ class SecurityConfigOwnershipTests {
     }
 
     @Test
+    @DisplayName("GET /health on the application port needs a reader, writer or admin token")
+    void requireAReadRoleForTheHealthStatus() {
+      ConfigurableEnvironment environment = configurationWith();
+      List<SecureEndpoint> healthRules =
+          Binder.get(environment)
+              .bind("opentmf.security.secure-endpoints", Bindable.listOf(SecureEndpoint.class))
+              .orElse(List.of())
+              .stream()
+              .filter(rule -> "/health".equals(rule.getPath()))
+              .toList();
+
+      assertThat(healthRules).hasSize(1);
+      assertThat(healthRules.get(0).getMethod().name()).isEqualTo("GET");
+      assertThat(healthRules.get(0).getRoles()).containsExactly("reader", "writer", "admin");
+      // A rule, never a whitelist entry: an anonymous caller gets 401, not the status.
+      assertThat(stringList(environment, "opentmf.security.whitelist")).doesNotContain("/health");
+    }
+
+    @Test
     @DisplayName("env values are readable by a standalone admin, as in 1.2.3")
     void showEnvValuesToAStandaloneAdmin() {
       ConfigurableEnvironment environment = configurationWith();

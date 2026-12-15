@@ -54,6 +54,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`GET /cadenzaflow/v1/health` on the application port** answers `200` with exactly
+  `{"status":"UP"}` to a token with a read role (`reader`, `writer` or `admin`), `401` without a
+  token and `403` without a read role. `UP` means the service answers (the health group
+  `status` holds `ping` only); it says nothing about the database, and no component or detail
+  is shown. The probes stay on the management port. A deployment that writes its own
+  `opentmf.security` block adds the `GET /health` rule in its own role names, or the path is
+  refused (README §9.1).
 - **`cadenzaflow.engine.counter.read.below.held`** (tag `meter`) counts the reads of an engine
   counter that came in below its published value, with one WARN line per meter per flush
   period. A flat counter while it rises means counts were lost or not yet flushed.
