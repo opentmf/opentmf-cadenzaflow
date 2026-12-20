@@ -10,17 +10,22 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
@@ -76,7 +81,9 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>The phases run in order: the previous engine alone (A), the new engine alone on what A
  * left (B), the previous engine again on what B left (C), and both together (D). The schema's
- * columns, indexes, version properties and schema log are compared after each phase.
+ * columns, indexes, version properties and schema log are compared after each phase. When a
+ * phase does not end as expected, the job, incident and variable rows and both engines' logs
+ * are written to {@code target/schema-compat/}.
  *
  * <p>It runs only with {@code -Dengine.schema.compat=true}: it starts a released image and
  * takes several minutes, so the default build and the public CI leave it out.
@@ -168,9 +175,21 @@ class EngineUpgradeOnSharedSchemaIT {
   }
 
   @AfterAll
-  void stopEverything() {
+  void stopEverything() throws IOException {
     stopPrevious();
     ((Logger) LoggerFactory.getLogger("org.cadenzaflow")).detachAppender(newLog);
+    StringBuilder lines = new StringBuilder();
+    for (ILoggingEvent event : newLog.list) {
+      lines.append(Instant.ofEpochMilli(event.getTimeStamp())).append(' ')
+          .append(event.getLevel()).append(' ').append(event.getLoggerName()).append(" - ")
+          .append(event.getFormattedMessage());
+      if (event.getThrowableProxy() != null) {
+        lines.append(" | ").append(event.getThrowableProxy().getClassName()).append(": ")
+            .append(event.getThrowableProxy().getMessage());
+      }
+      lines.append('\n');
+    }
+    write("new-engine.log", lines.toString());
     if (jwks != null) {
       jwks.stop(0);
     }
@@ -205,14 +224,21 @@ class EngineUpgradeOnSharedSchemaIT {
           .isNotBlank();
     }
 
-    // Two finish, three more are left with their async job (the engine is stopped next).
+    // Two finish. The runner's job definitions are suspended, so the three runners started
+    // next are created with SUSPENDED jobs and are really left for the new engine: an active
+    // job would be run by the previous engine within a second, before it is stopped.
     List<JsonNode> tasks = restList("/task?processDefinitionKey=runner&maxResults=2");
     for (JsonNode task : tasks) {
       restPost("/task/" + task.get("id").asText() + "/complete", "{}");
     }
+    restPut("/job-definition/suspended",
+        "{\"processDefinitionKey\":\"runner\",\"suspended\":true,\"includeJobs\":true}");
     for (int i = 5; i < 8; i++) {
       startRunnerThroughRest(i);
     }
+    assertThat(restCount("/job/count?processDefinitionKey=runner&suspended=true"))
+        .as("the three runners' jobs wait, suspended, for the new engine")
+        .isEqualTo(3);
 
     // One incident: a parked job whose retries are set to 0, so it fails no clock.
     String parked = restStart("parked", "{}");
@@ -231,7 +257,7 @@ class EngineUpgradeOnSharedSchemaIT {
 
   @Test
   @Order(2)
-  void b_theNewEngineStartsOnThatSchemaAndCarriesItsWorkOn() throws Exception {
+  void b1_theNewEngineStartsOnThatSchemaAndRunsTheJobsThePreviousOneLeft() throws Exception {
     ProcessEngine engine = bootNew("new-alone", true);
     try {
       assertThat(snapshot(SCHEMA, true))
@@ -251,31 +277,54 @@ class EngineUpgradeOnSharedSchemaIT {
       }
       assertThat(engine.getRuntimeService().createIncidentQuery().count()).isEqualTo(1);
 
+      engine.getManagementService().activateJobDefinitionByProcessDefinitionKey("runner", true);
       waitUntil("the three runners left with their job reach the user task in the new engine",
           () -> engine.getTaskService().createTaskQuery()
-              .processDefinitionKey("runner").count() == 6);
+              .processDefinitionKey("runner").count() == 6,
+          () -> diagnose("b1-timeout", "runner", "ranOn"));
       String newOwner = lockOwner(engine);
       long ranHere = engine.getRuntimeService().createVariableInstanceQuery()
           .variableName("ranOn").list().stream()
           .filter(v -> newOwner.equals(v.getValue())).count();
+      if (ranHere != 3) {
+        diagnose("b1-count", "runner", "ranOn");
+      }
       assertThat(ranHere).as("the new engine ran the jobs the previous one left").isEqualTo(3);
+    } finally {
+      engine.close();
+    }
+  }
 
-      // The new engine writes: two tasks finish, and three instances with an Integer wait
-      // for the previous engine (the job executor is stopped first, so it cannot run them).
+  @Test
+  @Order(3)
+  void b2_theNewEngineWritesAnIntegerForThePreviousOne() throws Exception {
+    // Stops clean by construction: this engine runs NO job executor, so none of the jobs it
+    // creates can carry its lock when the previous engine comes back.
+    ProcessEngine engine = bootNew("new-writer", false);
+    try {
       for (Task task : engine.getTaskService().createTaskQuery()
           .processDefinitionKey("runner").listPage(0, 2)) {
         engine.getTaskService().complete(task.getId());
       }
-      ((ProcessEngineConfigurationImpl) engine.getProcessEngineConfiguration())
-          .getJobExecutor().shutdown();
       for (int i = 0; i < 3; i++) {
         typeReaders.add(engine.getRuntimeService().startProcessInstanceByKey(
             "typeReader", Variables.createVariables().putValueTyped(
                 "n", Variables.integerValue(40 + i))).getId());
       }
+      assertThat(engine.getManagementService().createJobQuery()
+              .processDefinitionKey("typeReader").list())
+          .as("three typeReader jobs, none locked")
+          .hasSize(3)
+          .allSatisfy(job -> assertThat(lockOwnerOfJob(job.getId())).isNull());
     } finally {
       engine.close();
     }
+    diagnose("b2-written", "typeReader", "n");
+  }
+
+  @Test
+  @Order(4)
+  void b3_theSchemaIsUnchangedAfterTheNewEngine() throws SQLException {
     assertThat(snapshot(SCHEMA, true)).containsExactlyElementsOf(schemaAfterA);
   }
 
@@ -284,7 +333,7 @@ class EngineUpgradeOnSharedSchemaIT {
   // ---------------------------------------------------------------------------------------
 
   @Test
-  @Order(3)
+  @Order(5)
   void c1_thePreviousEngineStartsAgainOnASchemaTheNewOneTouched() throws Exception {
     // Its own cell: the previous engine starts at all (schema-update true, as the image).
     startPrevious();
@@ -292,15 +341,22 @@ class EngineUpgradeOnSharedSchemaIT {
   }
 
   @Test
-  @Order(4)
+  @Order(6)
   void c2_thePreviousEngineReadsAnIntegerTheNewOneWrote() throws Exception {
+    assertThat(typeReaders).as("the new engine started three type readers in b2").hasSize(3);
     waitUntil("the previous engine runs the three type readers the new engine started",
-        () -> restCount("/task/count?processDefinitionKey=typeReader") == 3);
+        () -> restCount("/task/count?processDefinitionKey=typeReader") == 3,
+        () -> diagnose("c2-timeout", "typeReader", "n"));
     for (String instance : typeReaders) {
       assertThat(restVariable(instance, "nType"))
           .as("the previous engine reads the new engine's Integer as an integer")
           .isEqualTo("integer");
     }
+  }
+
+  @Test
+  @Order(7)
+  void c3_theSchemaIsUnchangedAfterThePreviousEngineCameBack() throws SQLException {
     stopPrevious();
     assertThat(snapshot(SCHEMA, true)).containsExactlyElementsOf(schemaAfterA);
   }
@@ -310,7 +366,7 @@ class EngineUpgradeOnSharedSchemaIT {
   // ---------------------------------------------------------------------------------------
 
   @Test
-  @Order(5)
+  @Order(8)
   void d_bothEnginesRunJobsOnOneSchemaEachExactlyOnce() throws Exception {
     startPrevious();
     ProcessEngine engine = bootNew("new-beside-previous", true);
@@ -348,7 +404,7 @@ class EngineUpgradeOnSharedSchemaIT {
   }
 
   @Test
-  @Order(6)
+  @Order(9)
   void e_neitherEngineWroteAnError() {
     List<String> previousErrors = previousLogs.stream()
         .flatMap(log -> log.lines())
@@ -367,7 +423,7 @@ class EngineUpgradeOnSharedSchemaIT {
 
   /** The comparison is not blind: a column added by hand makes two snapshots differ. */
   @Test
-  @Order(7)
+  @Order(10)
   void theSchemaComparisonSeesAColumnAddedByHand() throws SQLException {
     try (Connection connection = superuser();
         Statement statement = connection.createStatement()) {
@@ -387,6 +443,7 @@ class EngineUpgradeOnSharedSchemaIT {
   // ---------------------------------------------------------------------------------------
 
   private void startPrevious() {
+    stopPrevious();
     previous =
         new GenericContainer<>(DockerImageName.parse(PREVIOUS_IMAGE))
             .withImagePullPolicy(image -> false)
@@ -411,7 +468,13 @@ class EngineUpgradeOnSharedSchemaIT {
 
   private void stopPrevious() {
     if (previous != null) {
-      previousLogs.add(previous.getLogs());
+      String logs = previous.getLogs();
+      previousLogs.add(logs);
+      try {
+        write("previous-engine-" + previousLogs.size() + ".log", logs);
+      } catch (IOException e) {
+        throw new UncheckedIOException(e);
+      }
       previous.stop();
       previous = null;
     }
@@ -621,12 +684,104 @@ class EngineUpgradeOnSharedSchemaIT {
 
   private static void waitUntil(String what, BooleanSupplier condition)
       throws InterruptedException {
+    waitUntil(what, condition, () -> { });
+  }
+
+  /** On a timeout, {@code onTimeout} records the state first, then the wait fails. */
+  private static void waitUntil(String what, BooleanSupplier condition, Runnable onTimeout)
+      throws InterruptedException {
     Instant deadline = Instant.now().plus(PHASE_TIMEOUT);
     while (!condition.getAsBoolean()) {
       if (Instant.now().isAfter(deadline)) {
+        onTimeout.run();
         throw new AssertionError("timed out after " + PHASE_TIMEOUT + ": " + what);
       }
       Thread.sleep(500);
     }
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Diagnostics: what the rows say when a phase does not end as expected
+  // ---------------------------------------------------------------------------------------
+
+  /**
+   * Writes the jobs, incidents and the named variable's rows of one process (as stored, read
+   * past both engines), plus the running previous engine's log so far, to
+   * {@code target/schema-compat/} and to standard out.
+   */
+  private void diagnose(String label, String processKey, String variable) {
+    StringBuilder out = new StringBuilder("== diagnose " + label + " " + processKey + "\n");
+    try (Connection connection = superuser()) {
+      rows(connection, out, "job",
+          "select j.id_, j.handler_type_, j.lock_owner_, j.lock_exp_time_, j.retries_,"
+              + " j.duedate_, j.suspension_state_, j.exception_msg_"
+              + " from " + SCHEMA + ".act_ru_job j where j.process_def_key_ = ? order by 1",
+          processKey);
+      rows(connection, out, "incident",
+          "select i.incident_type_, i.activity_id_, i.incident_msg_"
+              + " from " + SCHEMA + ".act_ru_incident i join " + SCHEMA + ".act_re_procdef d"
+              + " on d.id_ = i.proc_def_id_ where d.key_ = ? order by 1",
+          processKey);
+      rows(connection, out, "variable",
+          "select v.proc_inst_id_, v.name_, v.type_, v.long_, v.text_"
+              + " from " + SCHEMA + ".act_ru_variable v join " + SCHEMA + ".act_ru_execution e"
+              + " on e.id_ = v.execution_id_ join " + SCHEMA + ".act_re_procdef d"
+              + " on d.id_ = e.proc_def_id_ where d.key_ = ? and v.name_ = ? order by 1",
+          processKey, variable);
+    } catch (SQLException e) {
+      out.append("diagnose query failed: ").append(e.getMessage()).append('\n');
+    }
+    System.out.print(out);
+    try {
+      write("diagnose-" + label + ".txt", out.toString());
+      if (previous != null) {
+        write("previous-engine-live-" + label + ".log", previous.getLogs());
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static void rows(Connection connection, StringBuilder out, String label, String sql,
+      String... parameters) throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      for (int i = 0; i < parameters.length; i++) {
+        statement.setString(i + 1, parameters[i]);
+      }
+      try (ResultSet resultSet = statement.executeQuery()) {
+        ResultSetMetaData meta = resultSet.getMetaData();
+        int found = 0;
+        while (resultSet.next()) {
+          found++;
+          out.append(label);
+          for (int c = 1; c <= meta.getColumnCount(); c++) {
+            out.append(' ').append(meta.getColumnName(c)).append('=')
+                .append(resultSet.getString(c));
+          }
+          out.append('\n');
+        }
+        out.append(label).append(" rows: ").append(found).append('\n');
+      }
+    }
+  }
+
+  private String lockOwnerOfJob(String jobId) {
+    try (Connection connection = superuser();
+        PreparedStatement statement = connection.prepareStatement(
+            "select lock_owner_ from " + SCHEMA + ".act_ru_job where id_ = ?")) {
+      statement.setString(1, jobId);
+      try (ResultSet resultSet = statement.executeQuery()) {
+        resultSet.next();
+        return resultSet.getString(1);
+      }
+    } catch (SQLException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static void write(String name, String content) throws IOException {
+    Path directory = Path.of("target", "schema-compat");
+    Files.createDirectories(directory);
+    Files.writeString(directory.resolve(name), content, StandardCharsets.UTF_8);
   }
 }
