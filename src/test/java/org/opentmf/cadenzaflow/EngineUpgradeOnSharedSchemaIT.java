@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,7 +14,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,24 +33,22 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
+import org.assertj.core.api.SoftAssertions;
 import org.cadenzaflow.bpm.engine.ProcessEngine;
-import org.cadenzaflow.bpm.engine.ProcessEngineConfiguration;
+import org.cadenzaflow.bpm.engine.ProcessEngines;
 import org.cadenzaflow.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl;
-import org.cadenzaflow.bpm.engine.impl.cfg.StandaloneProcessEngineConfiguration;
 import org.cadenzaflow.bpm.engine.impl.util.ProductPropertiesUtil;
-import org.cadenzaflow.bpm.engine.runtime.ProcessInstance;
-import org.cadenzaflow.bpm.engine.task.Task;
-import org.cadenzaflow.bpm.engine.variable.Variables;
-import org.cadenzaflow.bpm.engine.variable.value.IntegerValue;
-import org.cadenzaflow.bpm.engine.variable.value.TypedValue;
 import org.cadenzaflow.bpm.model.bpmn.Bpmn;
 import org.cadenzaflow.bpm.model.bpmn.BpmnModelInstance;
 import org.junit.jupiter.api.AfterAll;
@@ -59,8 +60,9 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.opentmf.cadenzaflow.config.db.JobPriorityIndexPlugin;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -69,22 +71,25 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * The engine this image runs starts on a schema the previous engine created and used, and the
- * two engines work on one schema side by side, as during a rolling update.
+ * This application starts on a schema the released image created and used, and the two work on
+ * one schema side by side, as during a rolling update, and the released one starts again on
+ * what this one wrote.
  *
- * <p>The previous engine is the released image, run as a container by its digest from the
- * local image store (it is never pulled); the new engine is the one on this build's class
- * path, booted in this JVM the way {@code SchemaFromUrlBootIT} boots it. Both share one
- * PostgreSQL schema, run history level {@code activity} and leave the job executor's
- * deployment awareness off (the image's own default). The processes use only engine
- * expressions, timers and user tasks, so the released image needs none of this build's
- * classes; an expression records the job executor's lock owner of the engine that ran a job.
+ * <p>The previous side is the released image (engine 1.2.5), run as a container by its digest
+ * from the local image store (it is never pulled). The new side is this application's own
+ * start - its Spring configuration, engine plugins and REST layer - in this JVM, started and
+ * closed once per phase. Both share one PostgreSQL schema, run history level {@code activity}
+ * and otherwise their shipped defaults. Everything either side does to the other's data goes
+ * through its REST API. The processes use only engine expressions, timers and user tasks, so
+ * the released image needs none of this build's classes; an expression records the job
+ * executor's lock owner of the engine that ran a job.
  *
- * <p>The phases run in order: the previous engine alone (A), the new engine alone on what A
- * left (B), the previous engine again on what B left (C), and both together (D). The schema's
- * columns, indexes, version properties and schema log are compared after each phase. When a
- * phase does not end as expected, the job, incident and variable rows and both engines' logs
- * are written to {@code target/schema-compat/}.
+ * <p>The phases run in order: the previous side alone (A), the new side alone on what A left
+ * (B), the previous side again on what B left (C), and both together (D). Each side reads
+ * eleven variable types the other wrote. The schema's columns, indexes, version properties
+ * and schema log are compared after each phase. When a phase does not end as expected, the
+ * job, incident and variable rows and both sides' logs are written to
+ * {@code target/schema-compat/}.
  *
  * <p>It runs only with {@code -Dengine.schema.compat=true}: it starts a released image and
  * takes several minutes, so the default build and the public CI leave it out.
@@ -106,13 +111,35 @@ class EngineUpgradeOnSharedSchemaIT {
 
   private static final String SCHEMA = "cadenzaflow";
   private static final String PG_ALIAS = "pg";
+  private static final String CONTEXT = "/cadenzaflow/v1/engine-rest";
   private static final Duration PHASE_TIMEOUT = Duration.ofMinutes(3);
+  private static final String CAPTURE = "schema-compat-capture";
 
   private static final String RECORD_RUNNER =
       "${execution.setVariable('ranOn', execution.getProcessEngine()"
           + ".getProcessEngineConfiguration().getJobExecutor().getLockOwner())}";
   private static final String READ_TYPE =
       "${execution.setVariable('nType', execution.getVariableTyped('n').getType().getName())}";
+
+  /** Eleven variable types, written over REST by one side and read back by the other. */
+  private static final String ALL_TYPES =
+      """
+      {"vInteger":{"value":42,"type":"Integer"},
+       "vString":{"value":"text","type":"String"},
+       "vLong":{"value":5000000000,"type":"Long"},
+       "vShort":{"value":12,"type":"Short"},
+       "vDouble":{"value":2.5,"type":"Double"},
+       "vBoolean":{"value":true,"type":"Boolean"},
+       "vDate":{"value":"2026-12-20T10:15:30.000+0000","type":"Date"},
+       "vJson":{"value":"{\\"a\\":1,\\"b\\":[true,\\"x\\"]}","type":"Json"},
+       "vObject":{"value":"{\\"k\\":\\"v\\"}","type":"Object",
+                  "valueInfo":{"objectTypeName":"java.util.LinkedHashMap",
+                               "serializationDataFormat":"application/json"}},
+       "vNull":{"value":null,"type":"Null"},
+       "vBytes":{"value":"AQID","type":"Bytes"}}
+      """;
+  private static final DateTimeFormatter REST_DATE =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
 
   /**
    * The one engine line that names an exception without a fault: two engines raced for the
@@ -133,10 +160,14 @@ class EngineUpgradeOnSharedSchemaIT {
   private PostgreSQLContainer postgres;
   private HttpServer jwks;
   private GenericContainer<?> previous;
+  private ConfigurableApplicationContext app;
+  private int appPort;
   private String token;
 
   private List<String> schemaAfterA;
   private final List<String> finishedByA = new ArrayList<>();
+  private final List<String> holdersByPrevious = new ArrayList<>();
+  private final List<String> holdersByNew = new ArrayList<>();
   private final List<String> typeReaders = new ArrayList<>();
 
   @BeforeAll
@@ -174,18 +205,19 @@ class EngineUpgradeOnSharedSchemaIT {
             Map.of(
                 "email", "upgrade@example.test",
                 "groups", List.of("reader", "writer", "admin")));
-
-    Logger engineLogger = (Logger) LoggerFactory.getLogger("org.cadenzaflow");
+    newLog.setName(CAPTURE);
     newLog.start();
-    engineLogger.addAppender(newLog);
   }
 
   @AfterAll
   void stopEverything() throws IOException {
+    stopApp();
     stopPrevious();
-    ((Logger) LoggerFactory.getLogger("org.cadenzaflow")).detachAppender(newLog);
     StringBuilder lines = new StringBuilder();
     for (ILoggingEvent event : newLog.list) {
+      if (!event.getLevel().isGreaterOrEqual(Level.WARN)) {
+        continue;
+      }
       lines.append(Instant.ofEpochMilli(event.getTimeStamp())).append(' ')
           .append(event.getLevel()).append(' ').append(event.getLoggerName()).append(" - ")
           .append(event.getFormattedMessage());
@@ -208,7 +240,7 @@ class EngineUpgradeOnSharedSchemaIT {
   }
 
   // ---------------------------------------------------------------------------------------
-  // A: the previous engine alone creates the schema and uses it
+  // A: the previous side alone creates the schema and uses it
   // ---------------------------------------------------------------------------------------
 
   /**
@@ -222,56 +254,61 @@ class EngineUpgradeOnSharedSchemaIT {
         .as("the engine on this build's class path")
         .isEqualTo(NEW_ENGINE_VERSION);
     startPrevious();
-    HttpResponse<String> response = send(HttpRequest.newBuilder(rest("/version")).GET());
-    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-    String previousVersion = json.readTree(response.body()).path("version").asText(null);
-    assertThat(previousVersion).as("the engine inside the released image")
+    assertThat(restVersion(previousBase()))
+        .as("the engine inside the released image")
         .isEqualTo(PREVIOUS_ENGINE_VERSION)
         .isNotEqualTo(ProductPropertiesUtil.getProductVersion());
   }
 
   @Test
   @Order(1)
-  void a_thePreviousEngineCreatesTheSchemaAndLeavesWorkInIt() throws Exception {
+  void a_thePreviousSideCreatesTheSchemaAndLeavesWorkInIt() throws Exception {
     if (previous == null) {
       startPrevious();
     }
-    deploy();
+    String old = previousBase();
+    deploy(old);
 
     for (int i = 0; i < 5; i++) {
-      finishedByA.add(startRunnerThroughRest(i));
+      finishedByA.add(startRunner(old, i));
     }
     waitUntil("five runner instances reach their user task in the previous engine",
-        () -> restCount("/task/count?processDefinitionKey=runner") == 5);
+        () -> restCount(old, "/task/count?processDefinitionKey=runner") == 5);
     // The lock owner must be reachable by an expression; without it nothing below proves
     // which engine ran a job.
     for (String instance : finishedByA) {
-      assertThat(restVariable(instance, "ranOn"))
+      assertThat(restVariable(old, instance, "ranOn"))
           .as("the runner expression recorded the previous engine's lock owner")
           .isNotBlank();
     }
 
     // Two finish. The runner's job definitions are suspended, so the three runners started
-    // next are created with SUSPENDED jobs and are really left for the new engine: an active
+    // next are created with SUSPENDED jobs and are really left for the new side: an active
     // job would be run by the previous engine within a second, before it is stopped.
-    List<JsonNode> tasks = restList("/task?processDefinitionKey=runner&maxResults=2");
+    List<JsonNode> tasks = restList(old, "/task?processDefinitionKey=runner&maxResults=2");
     for (JsonNode task : tasks) {
-      restPost("/task/" + task.get("id").asText() + "/complete", "{}");
+      restPost(old, "/task/" + task.get("id").asText() + "/complete", "{}");
     }
-    restPut("/job-definition/suspended",
+    restPut(old, "/job-definition/suspended",
         "{\"processDefinitionKey\":\"runner\",\"suspended\":true,\"includeJobs\":true}");
     for (int i = 5; i < 8; i++) {
-      startRunnerThroughRest(i);
+      startRunner(old, i);
     }
-    assertThat(restCount("/job/count?processDefinitionKey=runner&suspended=true"))
-        .as("the three runners' jobs wait, suspended, for the new engine")
+    assertThat(restCount(old, "/job/count?processDefinitionKey=runner&suspended=true"))
+        .as("the three runners' jobs wait, suspended, for the new side")
         .isEqualTo(3);
 
+    // Every variable type, written by the previous side for the new one to read.
+    for (int i = 0; i < 2; i++) {
+      holdersByPrevious.add(restStart(old, "holder", ALL_TYPES));
+    }
+    assertAllTypes(old, holdersByPrevious, "written and read by the previous side");
+
     // One incident: a parked job whose retries are set to 0, so it fails no clock.
-    String parked = restStart("parked", "{}");
-    JsonNode job = restList("/job?processInstanceId=" + parked).get(0);
-    restPut("/job/" + job.get("id").asText() + "/retries", "{\"retries\":0}");
-    assertThat(restCount("/incident/count")).isEqualTo(1);
+    String parked = restStart(old, "parked", "{}");
+    JsonNode job = restList(old, "/job?processInstanceId=" + parked).get(0);
+    restPut(old, "/job/" + job.get("id").asText() + "/retries", "{\"retries\":0}");
+    assertThat(restCount(old, "/incident/count")).isEqualTo(1);
 
     stopPrevious();
     schemaAfterA = snapshot(SCHEMA, true);
@@ -279,152 +316,164 @@ class EngineUpgradeOnSharedSchemaIT {
   }
 
   // ---------------------------------------------------------------------------------------
-  // B: the new engine alone starts on that schema, reads it and writes to it
+  // B: the new side alone starts on that schema, reads it and writes to it
   // ---------------------------------------------------------------------------------------
 
   @Test
   @Order(2)
-  void b1_theNewEngineStartsOnThatSchemaAndRunsTheJobsThePreviousOneLeft() throws Exception {
-    ProcessEngine engine = bootNew("new-alone", true);
+  void b1_theApplicationStartsOnThatSchemaReadsItAndRunsTheJobsLeft() throws Exception {
+    startApp(true);
     try {
+      String now = appBase();
+      assertThat(restVersion(now)).as("the application's own REST layer")
+          .isEqualTo(NEW_ENGINE_VERSION);
       assertThat(snapshot(SCHEMA, true))
-          .as("the new engine's start changes no column, index, version or schema log row")
+          .as("the application's start changes no column, index, version or schema log row")
           .containsExactlyElementsOf(schemaAfterA);
 
-      assertThat(engine.getRuntimeService().createProcessInstanceQuery()
-              .processDefinitionKey("runner").count())
-          .as("the six runner instances the previous engine left")
-          .isEqualTo(6);
-      for (ProcessInstance instance : engine.getRuntimeService().createProcessInstanceQuery()
-          .processDefinitionKey("runner").list()) {
-        TypedValue count = engine.getRuntimeService()
-            .getVariableTyped(instance.getId(), "count");
-        assertThat(count).isInstanceOf(IntegerValue.class);
-        assertThat(count.getValue()).isEqualTo(7);
+      List<JsonNode> runners = restList(now, "/process-instance?processDefinitionKey=runner");
+      assertThat(runners).as("the six runner instances the previous side left").hasSize(6);
+      SoftAssertions soft = new SoftAssertions();
+      for (JsonNode runner : runners) {
+        JsonNode count = restVariableNode(now, runner.get("id").asText(), "count");
+        soft.assertThat(count.path("type").asText()).as("count type").isEqualTo("Integer");
+        soft.assertThat(count.path("value").asInt()).as("count value").isEqualTo(7);
       }
-      assertThat(engine.getRuntimeService().createIncidentQuery().count()).isEqualTo(1);
+      soft.assertAll();
+      assertThat(restCount(now, "/incident/count")).isEqualTo(1);
+      assertAllTypes(now, holdersByPrevious, "written by the previous side, read by the new");
 
-      engine.getManagementService().activateJobDefinitionByProcessDefinitionKey("runner", true);
-      waitUntil("the three runners left with their job reach the user task in the new engine",
-          () -> engine.getTaskService().createTaskQuery()
-              .processDefinitionKey("runner").count() == 6,
+      restPut(now, "/job-definition/suspended",
+          "{\"processDefinitionKey\":\"runner\",\"suspended\":false,\"includeJobs\":true}");
+      waitUntil("the three runners left with their job reach the user task in the new side",
+          () -> restCount(now, "/task/count?processDefinitionKey=runner") == 6,
           () -> diagnose("b1-timeout", "runner", "ranOn"));
-      String newOwner = lockOwner(engine);
-      long ranHere = engine.getRuntimeService().createVariableInstanceQuery()
-          .variableName("ranOn").list().stream()
-          .filter(v -> newOwner.equals(v.getValue())).count();
+      String newOwner = lockOwner();
+      long ranHere = restList(now, "/variable-instance?variableName=ranOn").stream()
+          .filter(v -> newOwner.equals(v.path("value").asText())).count();
       if (ranHere != 3) {
         diagnose("b1-count", "runner", "ranOn");
       }
-      assertThat(ranHere).as("the new engine ran the jobs the previous one left").isEqualTo(3);
+      assertThat(ranHere).as("the new side ran the jobs the previous one left").isEqualTo(3);
     } finally {
-      engine.close();
+      stopApp();
     }
   }
 
   @Test
   @Order(3)
-  void b2_theNewEngineWritesAnIntegerForThePreviousOne() throws Exception {
-    // Stops clean by construction: this engine runs NO job executor, so none of the jobs it
-    // creates can carry its lock when the previous engine comes back.
-    ProcessEngine engine = bootNew("new-writer", false);
+  void b2_theApplicationWritesForThePreviousSide() throws Exception {
+    // Stops clean by construction: this start runs NO job executor, so none of the jobs it
+    // creates can carry its lock when the previous side comes back.
+    startApp(false);
     try {
-      for (Task task : engine.getTaskService().createTaskQuery()
-          .processDefinitionKey("runner").listPage(0, 2)) {
-        engine.getTaskService().complete(task.getId());
+      String now = appBase();
+      for (JsonNode task : restList(now, "/task?processDefinitionKey=runner&maxResults=2")) {
+        restPost(now, "/task/" + task.get("id").asText() + "/complete", "{}");
       }
       for (int i = 0; i < 3; i++) {
-        typeReaders.add(engine.getRuntimeService().startProcessInstanceByKey(
-            "typeReader", Variables.createVariables().putValueTyped(
-                "n", Variables.integerValue(40 + i))).getId());
+        typeReaders.add(restStart(now, "typeReader",
+            "{\"n\":{\"value\":" + (40 + i) + ",\"type\":\"Integer\"}}"));
       }
-      assertThat(engine.getManagementService().createJobQuery()
-              .processDefinitionKey("typeReader").list())
+      for (int i = 0; i < 2; i++) {
+        holdersByNew.add(restStart(now, "holder", ALL_TYPES));
+      }
+      assertAllTypes(now, holdersByNew, "written and read by the new side");
+      assertThat(jobLocks("typeReader"))
           .as("three typeReader jobs, none locked")
           .hasSize(3)
-          .allSatisfy(job -> assertThat(lockOwnerOfJob(job.getId())).isNull());
+          .containsOnlyNulls();
     } finally {
-      engine.close();
+      stopApp();
     }
     diagnose("b2-written", "typeReader", "n");
   }
 
   @Test
   @Order(4)
-  void b3_theSchemaIsUnchangedAfterTheNewEngine() throws SQLException {
+  void b3_theSchemaIsUnchangedAfterTheNewSide() throws SQLException {
     assertThat(snapshot(SCHEMA, true)).containsExactlyElementsOf(schemaAfterA);
   }
 
   // ---------------------------------------------------------------------------------------
-  // C: the previous engine starts again on what the new one wrote, and reads it back
+  // C: the previous side starts again on what the new one wrote, and reads it back
   // ---------------------------------------------------------------------------------------
 
   @Test
   @Order(5)
-  void c1_thePreviousEngineStartsAgainOnASchemaTheNewOneTouched() throws Exception {
-    // Its own cell: the previous engine starts at all (schema-update true, as the image).
+  void c1_thePreviousSideStartsAgainOnASchemaTheNewOneTouched() {
+    // Its own cell: the previous side starts at all (schema-update true, as the image).
     startPrevious();
     assertThat(previous.isRunning()).isTrue();
   }
 
   @Test
   @Order(6)
-  void c2_thePreviousEngineReadsAnIntegerTheNewOneWrote() throws Exception {
-    assertThat(typeReaders).as("the new engine started three type readers in b2").hasSize(3);
-    waitUntil("the previous engine runs the three type readers the new engine started",
-        () -> restCount("/task/count?processDefinitionKey=typeReader") == 3,
+  void c2_thePreviousSideReadsWhatTheNewOneWrote() throws Exception {
+    String old = previousBase();
+    assertThat(typeReaders).as("the new side started three type readers in b2").hasSize(3);
+    assertThat(holdersByNew).as("the new side wrote two holders in b2").hasSize(2);
+    assertAllTypes(old, holdersByNew, "written by the new side, read by the previous");
+    waitUntil("the previous side runs the three type readers the new side started",
+        () -> restCount(old, "/task/count?processDefinitionKey=typeReader") == 3,
         () -> diagnose("c2-timeout", "typeReader", "n"));
+    SoftAssertions soft = new SoftAssertions();
     for (String instance : typeReaders) {
-      assertThat(restVariable(instance, "nType"))
-          .as("the previous engine reads the new engine's Integer as an integer")
+      soft.assertThat(restVariable(old, instance, "nType"))
+          .as("the previous engine reads the new side's Integer as an integer")
           .isEqualTo("integer");
     }
+    soft.assertAll();
   }
 
   @Test
   @Order(7)
-  void c3_theSchemaIsUnchangedAfterThePreviousEngineCameBack() throws SQLException {
+  void c3_theSchemaIsUnchangedAfterThePreviousSideCameBack() throws SQLException {
     stopPrevious();
     assertThat(snapshot(SCHEMA, true)).containsExactlyElementsOf(schemaAfterA);
   }
 
   // ---------------------------------------------------------------------------------------
-  // D: both engines on one schema, as during a rolling update
+  // D: both sides on one schema, as during a rolling update
   // ---------------------------------------------------------------------------------------
 
   @Test
   @Order(8)
-  void d_bothEnginesRunJobsOnOneSchemaEachExactlyOnce() throws Exception {
+  void d_bothSidesRunJobsOnOneSchemaEachExactlyOnce() throws Exception {
     startPrevious();
-    ProcessEngine engine = bootNew("new-beside-previous", true);
+    startApp(true);
     List<String> started = new ArrayList<>();
     try {
+      String old = previousBase();
+      String now = appBase();
       for (int i = 0; i < 20; i++) {
-        started.add(startRunnerThroughRest(100 + i));
-        started.add(engine.getRuntimeService().startProcessInstanceByKey("runner",
-            Variables.createVariables().putValueTyped("count", Variables.integerValue(7)))
-            .getId());
+        started.add(startRunner(old, 100 + i));
+        started.add(startRunner(now, 200 + i));
       }
+      String ids = String.join(",", started);
       waitUntil("all forty runners reach their user task",
-          () -> engine.getTaskService().createTaskQuery()
-              .processInstanceIdIn(started.toArray(String[]::new)).count() == started.size());
+          () -> restCount(now, "/task/count?processInstanceIdIn=" + ids) == started.size(),
+          () -> diagnose("d-timeout", "runner", "ranOn"));
 
+      SoftAssertions soft = new SoftAssertions();
       for (String instance : started) {
-        assertThat(historicRuns(instance))
+        soft.assertThat(historicRuns(instance))
             .as("the runner job of " + instance + " ran exactly once")
             .isEqualTo(1);
       }
+      soft.assertAll();
       Set<String> owners = new HashSet<>();
-      for (String instance : started) {
-        owners.add((String) engine.getRuntimeService().getVariable(instance, "ranOn"));
+      for (JsonNode variable : restList(now,
+          "/variable-instance?variableName=ranOn&processInstanceIdIn=" + ids)) {
+        owners.add(variable.path("value").asText());
       }
-      String newOwner = lockOwner(engine);
-      assertThat(owners).as("the new engine ran at least one job").contains(newOwner);
+      String newOwner = lockOwner();
+      assertThat(owners).as("the new side ran at least one job").contains(newOwner);
       assertThat(owners.stream().filter(o -> !newOwner.equals(o)).count())
-          .as("the previous engine ran at least one job")
+          .as("the previous side ran at least one job")
           .isPositive();
     } finally {
-      engine.close();
+      stopApp();
       stopPrevious();
     }
     assertThat(snapshot(SCHEMA, true)).containsExactlyElementsOf(schemaAfterA);
@@ -432,20 +481,21 @@ class EngineUpgradeOnSharedSchemaIT {
 
   @Test
   @Order(9)
-  void e_neitherEngineWroteAnError() {
+  void e_neitherSideWroteAnError() {
     List<String> previousErrors = previousLogs.stream()
-        .flatMap(log -> log.lines())
+        .flatMap(String::lines)
         .filter(line -> ERROR_LINE.matcher(line).find())
         .filter(line -> !ALLOWED.matcher(line).find())
         .toList();
-    assertThat(previousErrors).as("error lines of the previous engine").isEmpty();
-
     List<String> newErrors = newLog.list.stream()
         .filter(event -> event.getLevel().isGreaterOrEqual(Level.ERROR))
-        .map(ILoggingEvent::getFormattedMessage)
+        .map(event -> event.getLoggerName() + " - " + event.getFormattedMessage())
         .filter(message -> !ALLOWED.matcher(message).find())
         .toList();
-    assertThat(newErrors).as("error lines of the new engine").isEmpty();
+    SoftAssertions soft = new SoftAssertions();
+    soft.assertThat(previousErrors).as("error lines of the previous side").isEmpty();
+    soft.assertThat(newErrors).as("error lines of the new side").isEmpty();
+    soft.assertAll();
   }
 
   /** The comparison is not blind: a column added by hand makes two snapshots differ. */
@@ -466,7 +516,76 @@ class EngineUpgradeOnSharedSchemaIT {
   }
 
   // ---------------------------------------------------------------------------------------
-  // The previous engine (the released image)
+  // The eleven variable types, read over one side's REST API
+  // ---------------------------------------------------------------------------------------
+
+  private void assertAllTypes(String base, List<String> instances, String what)
+      throws Exception {
+    SoftAssertions soft = new SoftAssertions();
+    for (String instance : instances) {
+      JsonNode v = restObject(base,
+          "/process-instance/" + instance + "/variables?deserializeValues=false");
+      String at = what + ", instance " + instance + ": ";
+      soft.assertThat(typeOf(v, "vInteger")).as(at + "vInteger type").isEqualTo("Integer");
+      soft.assertThat(v.path("vInteger").path("value").asInt()).as(at + "vInteger").isEqualTo(42);
+      soft.assertThat(typeOf(v, "vString")).as(at + "vString type").isEqualTo("String");
+      soft.assertThat(v.path("vString").path("value").asText()).as(at + "vString")
+          .isEqualTo("text");
+      soft.assertThat(typeOf(v, "vLong")).as(at + "vLong type").isEqualTo("Long");
+      soft.assertThat(v.path("vLong").path("value").asLong()).as(at + "vLong")
+          .isEqualTo(5_000_000_000L);
+      soft.assertThat(typeOf(v, "vShort")).as(at + "vShort type").isEqualTo("Short");
+      soft.assertThat(v.path("vShort").path("value").asInt()).as(at + "vShort").isEqualTo(12);
+      soft.assertThat(typeOf(v, "vDouble")).as(at + "vDouble type").isEqualTo("Double");
+      soft.assertThat(v.path("vDouble").path("value").asDouble()).as(at + "vDouble")
+          .isEqualTo(2.5);
+      soft.assertThat(typeOf(v, "vBoolean")).as(at + "vBoolean type").isEqualTo("Boolean");
+      soft.assertThat(v.path("vBoolean").path("value").asBoolean()).as(at + "vBoolean")
+          .isTrue();
+      soft.assertThat(typeOf(v, "vDate")).as(at + "vDate type").isEqualTo("Date");
+      soft.assertThat(instantOf(v.path("vDate").path("value").asText())).as(at + "vDate")
+          .isEqualTo(Instant.parse("2026-12-20T10:15:30Z"));
+      soft.assertThat(typeOf(v, "vJson")).as(at + "vJson type").isEqualTo("Json");
+      soft.assertThat(treeOf(v.path("vJson").path("value").asText())).as(at + "vJson")
+          .isEqualTo(json.readTree("{\"a\":1,\"b\":[true,\"x\"]}"));
+      soft.assertThat(typeOf(v, "vObject")).as(at + "vObject type").isEqualTo("Object");
+      soft.assertThat(v.path("vObject").path("valueInfo").path("objectTypeName").asText())
+          .as(at + "vObject class").isEqualTo("java.util.LinkedHashMap");
+      soft.assertThat(v.path("vObject").path("valueInfo").path("serializationDataFormat")
+          .asText()).as(at + "vObject format").isEqualTo("application/json");
+      soft.assertThat(treeOf(v.path("vObject").path("value").asText())).as(at + "vObject")
+          .isEqualTo(json.readTree("{\"k\":\"v\"}"));
+      soft.assertThat(typeOf(v, "vNull")).as(at + "vNull type").isEqualTo("Null");
+      soft.assertThat(v.path("vNull").path("value").isNull()).as(at + "vNull").isTrue();
+      soft.assertThat(typeOf(v, "vBytes")).as(at + "vBytes type").isEqualTo("Bytes");
+      soft.assertThat(restBytes(base, "/process-instance/" + instance + "/variables/vBytes/data"))
+          .as(at + "vBytes").containsExactly(1, 2, 3);
+    }
+    soft.assertAll();
+  }
+
+  private static String typeOf(JsonNode variables, String name) {
+    return variables.path(name).path("type").asText(null);
+  }
+
+  private static Instant instantOf(String restDate) {
+    try {
+      return OffsetDateTime.parse(restDate, REST_DATE).toInstant();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  private JsonNode treeOf(String text) {
+    try {
+      return json.readTree(text);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // The previous side (the released image)
   // ---------------------------------------------------------------------------------------
 
   private void startPrevious() {
@@ -507,7 +626,91 @@ class EngineUpgradeOnSharedSchemaIT {
     }
   }
 
-  private void deploy() throws Exception {
+  private String previousBase() {
+    return "http://" + previous.getHost() + ":" + previous.getMappedPort(8080) + CONTEXT;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // The new side (this application's own start, in this JVM)
+  // ---------------------------------------------------------------------------------------
+
+  /**
+   * Starts the application with the settings the image is given above - the same schema,
+   * history level, identity provider and key set - and its own defaults for the rest. The
+   * management server is switched off and the HTTP port is free-chosen, so the start needs no
+   * fixed port; {@code jobs=false} switches the job executor off.
+   */
+  private void startApp(boolean jobs) {
+    stopApp();
+    String url = postgres.getJdbcUrl();
+    app = new SpringApplicationBuilder(OpenTmfCadenzaFlowApplication.class).run(
+        "--server.port=0",
+        "--management.server.port=-1",
+        "--spring.datasource.url=" + url + (url.contains("?") ? "&" : "?")
+            + "currentSchema=" + SCHEMA,
+        "--spring.datasource.username=" + postgres.getUsername(),
+        "--spring.datasource.password=" + postgres.getPassword(),
+        "--cadenzaflow.schema=" + SCHEMA,
+        "--cadenzaflow.bpm.history-level=activity",
+        "--cadenzaflow.bpm.job-execution.enabled=" + jobs,
+        "--plugin.identity.provider=token",
+        "--plugin.identity.token.administrator-group-name=admin",
+        "--opentmf.security.jwk-set-uri=http://localhost:" + jwks.getAddress().getPort()
+            + "/jwks");
+    appPort = Integer.parseInt(app.getEnvironment().getRequiredProperty("local.server.port"));
+    // Spring Boot re-initialises logging on every start, which detaches and stops appenders
+    // added before; the capture keeps what it already holds and is attached and started again.
+    Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    if (root.getAppender(CAPTURE) == null) {
+      root.addAppender(newLog);
+    }
+    if (!newLog.isStarted()) {
+      newLog.start();
+    }
+    assertThat(captureCount()).as("one log capture while the application runs").isEqualTo(1);
+  }
+
+  /** Closes the application and proves nothing of it stays: no engine, no port, one capture. */
+  private void stopApp() {
+    if (app == null) {
+      return;
+    }
+    app.close();
+    app = null;
+    SoftAssertions soft = new SoftAssertions();
+    soft.assertThat(ProcessEngines.getProcessEngines())
+        .as("no engine registered after the application closed").isEmpty();
+    soft.assertThatThrownBy(() -> new Socket("localhost", appPort).close())
+        .as("the application's port is closed").isInstanceOf(ConnectException.class);
+    soft.assertThat(captureCount()).as("no doubled log capture").isLessThanOrEqualTo(1);
+    soft.assertAll();
+  }
+
+  private String appBase() {
+    return "http://localhost:" + appPort + CONTEXT;
+  }
+
+  private String lockOwner() {
+    return ((ProcessEngineConfigurationImpl) app.getBean(ProcessEngine.class)
+        .getProcessEngineConfiguration()).getJobExecutor().getLockOwner();
+  }
+
+  private static int captureCount() {
+    Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    int count = 0;
+    for (Iterator<Appender<ILoggingEvent>> it = root.iteratorForAppenders(); it.hasNext(); ) {
+      if (CAPTURE.equals(it.next().getName())) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Processes and REST
+  // ---------------------------------------------------------------------------------------
+
+  private void deploy(String base) throws Exception {
     String boundary = "----" + UUID.randomUUID();
     StringBuilder body = new StringBuilder();
     body.append("--").append(boundary).append("\r\n")
@@ -521,13 +724,10 @@ class EngineUpgradeOnSharedSchemaIT {
           .append(Bpmn.convertToString(model.getValue())).append("\r\n");
     }
     body.append("--").append(boundary).append("--\r\n");
-    HttpResponse<String> response = http.send(
-        HttpRequest.newBuilder(rest("/deployment/create"))
-            .header("Authorization", "Bearer " + token)
+    HttpResponse<String> response = send(
+        HttpRequest.newBuilder(URI.create(base + "/deployment/create"))
             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-            .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-            .build(),
-        HttpResponse.BodyHandlers.ofString());
+            .POST(HttpRequest.BodyPublishers.ofString(body.toString())));
     assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
   }
 
@@ -550,6 +750,13 @@ class EngineUpgradeOnSharedSchemaIT {
             .userTask("seen")
             .endEvent()
             .done(),
+        "holder",
+        Bpmn.createExecutableProcess("holder")
+            .camundaHistoryTimeToLive(1)
+            .startEvent()
+            .userTask("hold")
+            .endEvent()
+            .done(),
         "parked",
         Bpmn.createExecutableProcess("parked")
             .camundaHistoryTimeToLive(1)
@@ -559,29 +766,51 @@ class EngineUpgradeOnSharedSchemaIT {
             .done());
   }
 
-  private String startRunnerThroughRest(int index) throws Exception {
-    return restStart("runner",
+  private String startRunner(String base, int index) throws Exception {
+    return restStart(base, "runner",
         "{\"count\":{\"value\":7,\"type\":\"Integer\"},"
             + "\"label\":{\"value\":\"run-" + index + "\",\"type\":\"String\"},"
             + "\"big\":{\"value\":" + (5_000_000_000L + index) + ",\"type\":\"Long\"}}");
   }
 
-  private String restStart(String key, String variables) throws Exception {
-    HttpResponse<String> response =
-        restPost("/process-definition/key/" + key + "/start", "{\"variables\":" + variables + "}");
+  private String restStart(String base, String key, String variables) throws Exception {
+    HttpResponse<String> response = restPost(base,
+        "/process-definition/key/" + key + "/start", "{\"variables\":" + variables + "}");
     return json.readTree(response.body()).get("id").asText();
   }
 
-  private String restVariable(String instance, String name) throws Exception {
-    HttpResponse<String> response = send(HttpRequest.newBuilder(
-        rest("/process-instance/" + instance + "/variables/" + name)).GET());
-    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-    return json.readTree(response.body()).get("value").asText();
+  private String restVersion(String base) throws Exception {
+    return restObject(base, "/version").path("version").asText(null);
   }
 
-  private long restCount(String path) {
+  private String restVariable(String base, String instance, String name) throws Exception {
+    return restVariableNode(base, instance, name).get("value").asText();
+  }
+
+  private JsonNode restVariableNode(String base, String instance, String name)
+      throws Exception {
+    return restObject(base, "/process-instance/" + instance + "/variables/" + name);
+  }
+
+  private JsonNode restObject(String base, String path) throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(base + path)).GET());
+    assertThat(response.statusCode()).as(path + ": " + response.body()).isEqualTo(200);
+    return json.readTree(response.body());
+  }
+
+  private byte[] restBytes(String base, String path) throws Exception {
+    HttpResponse<byte[]> response = http.send(
+        HttpRequest.newBuilder(URI.create(base + path))
+            .header("Authorization", "Bearer " + token).GET().build(),
+        HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(response.statusCode()).as(path).isEqualTo(200);
+    return response.body();
+  }
+
+  private long restCount(String base, String path) {
     try {
-      HttpResponse<String> response = send(HttpRequest.newBuilder(rest(path)).GET());
+      HttpResponse<String> response =
+          send(HttpRequest.newBuilder(URI.create(base + path)).GET());
       return response.statusCode() == 200 ? json.readTree(response.body()).get("count").asLong()
           : -1;
     } catch (Exception e) {
@@ -589,24 +818,23 @@ class EngineUpgradeOnSharedSchemaIT {
     }
   }
 
-  private List<JsonNode> restList(String path) throws Exception {
-    HttpResponse<String> response = send(HttpRequest.newBuilder(rest(path)).GET());
-    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+  private List<JsonNode> restList(String base, String path) throws Exception {
     List<JsonNode> items = new ArrayList<>();
-    json.readTree(response.body()).forEach(items::add);
+    restObject(base, path).forEach(items::add);
     return items;
   }
 
-  private HttpResponse<String> restPost(String path, String body) throws Exception {
-    HttpResponse<String> response = send(HttpRequest.newBuilder(rest(path))
+  private HttpResponse<String> restPost(String base, String path, String body)
+      throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(base + path))
         .header("Content-Type", "application/json")
         .POST(HttpRequest.BodyPublishers.ofString(body)));
     assertThat(response.statusCode()).as(path + ": " + response.body()).isBetween(200, 204);
     return response;
   }
 
-  private void restPut(String path, String body) throws Exception {
-    HttpResponse<String> response = send(HttpRequest.newBuilder(rest(path))
+  private void restPut(String base, String path, String body) throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(base + path))
         .header("Content-Type", "application/json")
         .PUT(HttpRequest.BodyPublishers.ofString(body)));
     assertThat(response.statusCode()).as(path + ": " + response.body()).isBetween(200, 204);
@@ -617,38 +845,9 @@ class EngineUpgradeOnSharedSchemaIT {
         HttpResponse.BodyHandlers.ofString());
   }
 
-  private URI rest(String path) {
-    return URI.create("http://" + previous.getHost() + ":" + previous.getMappedPort(8080)
-        + "/cadenzaflow/v1/engine-rest" + path);
-  }
-
   // ---------------------------------------------------------------------------------------
-  // The new engine (this build's class path)
+  // Rows read past both sides
   // ---------------------------------------------------------------------------------------
-
-  private ProcessEngine bootNew(String name, boolean jobExecutor) {
-    StandaloneProcessEngineConfiguration configuration =
-        new StandaloneProcessEngineConfiguration();
-    configuration.setProcessEngineName(name);
-    configuration.setJdbcUrl(postgres.getJdbcUrl()
-        + (postgres.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
-    configuration.setJdbcUsername(postgres.getUsername());
-    configuration.setJdbcPassword(postgres.getPassword());
-    configuration.setJdbcDriver("org.postgresql.Driver");
-    configuration.setDatabaseSchemaUpdate(ProcessEngineConfiguration.DB_SCHEMA_UPDATE_TRUE);
-    configuration.setDatabaseSchema(SCHEMA);
-    configuration.setDatabaseTablePrefix(SCHEMA + ".");
-    configuration.setHistory("activity");
-    configuration.setJobExecutorDeploymentAware(false);
-    configuration.setJobExecutorActivate(jobExecutor);
-    configuration.setProcessEnginePlugins(List.of(new JobPriorityIndexPlugin()));
-    return configuration.buildProcessEngine();
-  }
-
-  private static String lockOwner(ProcessEngine engine) {
-    return ((ProcessEngineConfigurationImpl) engine.getProcessEngineConfiguration())
-        .getJobExecutor().getLockOwner();
-  }
 
   private long historicRuns(String instance) throws SQLException {
     try (Connection connection = superuser();
@@ -662,6 +861,21 @@ class EngineUpgradeOnSharedSchemaIT {
         return resultSet.getLong(1);
       }
     }
+  }
+
+  private List<String> jobLocks(String processKey) throws SQLException {
+    List<String> owners = new ArrayList<>();
+    try (Connection connection = superuser();
+        PreparedStatement statement = connection.prepareStatement(
+            "select lock_owner_ from " + SCHEMA + ".act_ru_job where process_def_key_ = ?")) {
+      statement.setString(1, processKey);
+      try (ResultSet resultSet = statement.executeQuery()) {
+        while (resultSet.next()) {
+          owners.add(resultSet.getString(1));
+        }
+      }
+    }
+    return owners;
   }
 
   // ---------------------------------------------------------------------------------------
@@ -733,7 +947,7 @@ class EngineUpgradeOnSharedSchemaIT {
 
   /**
    * Writes the jobs, incidents and the named variable's rows of one process (as stored, read
-   * past both engines), plus the running previous engine's log so far, to
+   * past both sides), plus the running previous side's log so far, to
    * {@code target/schema-compat/} and to standard out.
    */
   private void diagnose(String label, String processKey, String variable) {
@@ -789,20 +1003,6 @@ class EngineUpgradeOnSharedSchemaIT {
         }
         out.append(label).append(" rows: ").append(found).append('\n');
       }
-    }
-  }
-
-  private String lockOwnerOfJob(String jobId) {
-    try (Connection connection = superuser();
-        PreparedStatement statement = connection.prepareStatement(
-            "select lock_owner_ from " + SCHEMA + ".act_ru_job where id_ = ?")) {
-      statement.setString(1, jobId);
-      try (ResultSet resultSet = statement.executeQuery()) {
-        resultSet.next();
-        return resultSet.getString(1);
-      }
-    } catch (SQLException e) {
-      throw new IllegalStateException(e);
     }
   }
 
