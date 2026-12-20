@@ -27,11 +27,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   CADENZA-A-JOB-QUERY-WITH-AN-ACTIVITY-ID-AND-PROCESS-INSTANCE-IDS-BUILDS-VALID-SQL-1). A job
   query that combines `activityId` or `jobDefinitionId` with `processInstanceIds` was answered
   `500` (ENGINE-16004, an SQL syntax error: the mapper wrote no `AND` between the criteria); it
-  now finds the jobs. Under a JVM whose default language is Turkish, an `Integer` variable sent
-  through the REST API was refused as an unsupported type and a stored integer was named
-  `İnteger`; the engine now changes case without the JVM's language. The image's English
-  language pin stays. No database schema change. The engine's Spring Boot 4 starters are built
-  against Spring Boot 4.1.1 (before: 4.0.7); the image still runs Spring Boot 4.2.0.
+  now finds the jobs. Under a JVM whose default language is Turkish the engine named the
+  `Integer` type `ınteger`, so its rows and its REST messages were not read by an engine or a
+  worker in another language; the engine now changes case without the JVM's language. The
+  image's English language pin stays. No schema script and no new table between 1.2.5 and
+  1.3.1. The engine's Spring Boot 4 starters are built against Spring Boot 4.1.1; the image
+  keeps its own Spring Boot 4.2.0 and the versions it manages.
 - **A release's SonarCloud gate and report describe the released commit**
   (CF-ITS-RELEASE-PAGES-ANALYSIS-NAMES-THE-RELEASE-SHA-1). The release read the gate of
   `develop`'s newest analysis, whatever commit that was: 1.6.0's described the merge before
