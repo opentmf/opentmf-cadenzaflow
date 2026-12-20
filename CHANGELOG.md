@@ -76,6 +76,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   until the pod restarts, and at boot the service drops an invalid index and creates it again.
   It is set once, so a scrape costs no database query.
 
+### Changed
+
+- **CadenzaFlow engine 1.2.5 → 1.3.1.** The engine's schema scripts are unchanged, so no
+  database migration. With the engine come, among others:
+  - the React Cockpit, Tasklist and Admin in the webapp artifact (`app/react/`), next to
+    the classic webapps, which stay where they are;
+  - DOMPurify 3.5.1 in the classic webapps (from 3.4.1);
+  - history, job, decision instance and user operation log queries that no longer fail with
+    a syntax error for an empty list or for some pairs of criteria;
+  - names read without the JVM's language (the engine no longer depends on `user.language`),
+    and `401` instead of an error for a signed-in user the identity provider does not know.
+- **The published API document describes the embedded engine 1.3.1.** `openapi.yaml` is
+  regenerated. The engine's part now links to the manual under
+  `docs.cadenzaflow.org/manual/1.3/`.
+- **The API document generator finds the engine's specification from 1.3.0 on.**
+  `ci/merge-openapi.py` fetched `cadenzaflow-engine-rest-openapi` from Maven Central, where
+  it is published only up to 1.2.5. It now also looks in the CadenzaFlow repository
+  (`nexus.cadenzaflow.com`). The artifact is an input of the generator only: the service's
+  own dependencies still resolve from Maven Central alone.
+
 ## [1.6.0] - 2026-11-24
 
 1.5.2 to 1.5.4 shipped as images only; this is the first Central release since 1.5.1. A jar
