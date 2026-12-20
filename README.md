@@ -1668,10 +1668,11 @@ attestation is the copy that is signed, and the one to trust.
 
 ## 9. Operating the service
 
-The image starts the JVM with `-Duser.language=en -Duser.country=US`: the engine library lower-cases
-table names in the default locale, so under a Turkish default it reads an existing schema as
-missing and fails to start. It lower-cases variable type names the same way, so a variable typed
-`Integer` would be named `ınteger`. A stage's `JAVA_TOOL_OPTIONS` does not undo the pin, but
+The image starts the JVM with `-Duser.language=en -Duser.country=US`. Engine releases before 1.3.1
+lower-cased table names in the default locale, so under a Turkish default they read an existing
+schema as missing and failed to start, and they named a variable typed `Integer` `ınteger`. The
+engine this image runs (1.3.1) changes case without the JVM's language; the pin stays, so the
+start command is the one earlier releases had. A stage's `JAVA_TOOL_OPTIONS` does not undo the pin, but
 `JVM_OPTS` and `DEBUG_OPTS` come after it on the command line, where a later `-D` of the same key
 wins: they must not set `user.language` to a language whose lower case of a capital `I` differs
 from English, which means Turkish (`tr`) or Azerbaijani (`az`). A unit test fails when either image's
