@@ -54,6 +54,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SERVICE_SPEC = ROOT / "ci" / "openapi-service.yaml"
 OUTPUT = ROOT / "src" / "main" / "resources" / "openapi" / "openapi.yaml"
 ARTIFACT = "org.cadenzaflow.bpm:cadenzaflow-engine-rest-openapi"
+# Where the spec artifact is fetched from. Up to engine 1.2.5 it was on Maven Central;
+# from 1.3.0 on the engine publishes it to its own repository only. It is an input of this
+# generator, not a dependency of the service: the service's POM still resolves from Maven
+# Central alone.
+SPEC_REPOSITORIES = ",".join([
+    "central::default::https://repo1.maven.org/maven2",
+    "cadenzaflow::default::https://nexus.cadenzaflow.com/repository/cadenzaflow-nexus",
+])
 
 
 def engine_version() -> str:
@@ -76,7 +84,8 @@ def upstream_spec(version: str) -> dict:
         if not mvnw.is_file():
             sys.exit(f"merge-openapi: {mvnw.name} is missing at {ROOT}; it fetches the engine's spec")
         subprocess.run(
-            [str(mvnw), "-q", "dependency:get", f"-Dartifact={ARTIFACT}:{version}"],
+            [str(mvnw), "-q", "dependency:get", f"-Dartifact={ARTIFACT}:{version}",
+             "-Dtransitive=false", f"-DremoteRepositories={SPEC_REPOSITORIES}"],
             check=True, cwd=ROOT, shell=(sys.platform == "win32"))
     with zipfile.ZipFile(jar) as z, z.open("openapi.json") as f:
         return json.load(f)
