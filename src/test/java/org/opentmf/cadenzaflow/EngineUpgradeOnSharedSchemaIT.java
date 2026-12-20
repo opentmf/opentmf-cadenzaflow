@@ -42,6 +42,7 @@ import org.cadenzaflow.bpm.engine.ProcessEngine;
 import org.cadenzaflow.bpm.engine.ProcessEngineConfiguration;
 import org.cadenzaflow.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl;
 import org.cadenzaflow.bpm.engine.impl.cfg.StandaloneProcessEngineConfiguration;
+import org.cadenzaflow.bpm.engine.impl.util.ProductPropertiesUtil;
 import org.cadenzaflow.bpm.engine.runtime.ProcessInstance;
 import org.cadenzaflow.bpm.engine.task.Task;
 import org.cadenzaflow.bpm.engine.variable.Variables;
@@ -93,10 +94,15 @@ import org.testcontainers.utility.DockerImageName;
 @TestMethodOrder(OrderAnnotation.class)
 class EngineUpgradeOnSharedSchemaIT {
 
-  /** The released image the stages run (engine 1.2.5), by digest; present locally. */
+  /** The released image (engine 1.2.5), by digest; present locally. */
   private static final String PREVIOUS_IMAGE =
       "ghcr.io/opentmf/opentmf-cadenzaflow@sha256:"
           + "a4cca03621e02039bc0586a208316694101bbe7ee1ba99d5d0f550a99f062854";
+
+  /** The engine on this build's class path: the version this test is about. */
+  private static final String NEW_ENGINE_VERSION = "1.3.1";
+  /** The engine inside the released image. */
+  private static final String PREVIOUS_ENGINE_VERSION = "1.2.5";
 
   private static final String SCHEMA = "cadenzaflow";
   private static final String PG_ALIAS = "pg";
@@ -205,10 +211,31 @@ class EngineUpgradeOnSharedSchemaIT {
   // A: the previous engine alone creates the schema and uses it
   // ---------------------------------------------------------------------------------------
 
+  /**
+   * Both sides are the engines named, and they differ: with the class path's engine left at
+   * the image's version, every phase below would pass with one engine against itself.
+   */
+  @Test
+  @Order(0)
+  void theTwoEnginesAreTheVersionsNamed() throws Exception {
+    assertThat(ProductPropertiesUtil.getProductVersion())
+        .as("the engine on this build's class path")
+        .isEqualTo(NEW_ENGINE_VERSION);
+    startPrevious();
+    HttpResponse<String> response = send(HttpRequest.newBuilder(rest("/version")).GET());
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    String previousVersion = json.readTree(response.body()).path("version").asText(null);
+    assertThat(previousVersion).as("the engine inside the released image")
+        .isEqualTo(PREVIOUS_ENGINE_VERSION)
+        .isNotEqualTo(ProductPropertiesUtil.getProductVersion());
+  }
+
   @Test
   @Order(1)
   void a_thePreviousEngineCreatesTheSchemaAndLeavesWorkInIt() throws Exception {
-    startPrevious();
+    if (previous == null) {
+      startPrevious();
+    }
     deploy();
 
     for (int i = 0; i < 5; i++) {
