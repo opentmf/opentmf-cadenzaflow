@@ -35,6 +35,9 @@ published to Maven Central.
 - **Build and tests only:** maven-surefire-plugin and maven-failsafe-plugin 3.7.0,
   maven-enforcer-plugin 3.8.0, maven-source-plugin 3.5.0, exec-maven-plugin 3.8.0,
   pitest-maven 1.31.1 and wiremock 3.13.3.
+- **Release workflow and `docker` profile only:** the images are scanned with Trivy 0.77.0 (from
+  0.76.2). The release workflow signs with cosign 3.1.5 (from 3.1.4) and pushes with its own token
+  instead of a personal access token. The command that verifies a signature does not change.
 
 ## [1.6.0] - 2026-11-24
 
