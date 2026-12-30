@@ -14,6 +14,9 @@ published to Maven Central.
 
 - **Tomcat 11.0.30** (from 11.0.27), which closes CVE-2026-118028 (critical). It comes with
   Spring Boot 4.2.1.
+- **The images' system packages.** The newer `eclipse-temurin:25-jre-noble` ships libc6,
+  libc-bin and locales with the fix of CVE-2026-136270; login and passwd are upgraded in place
+  while the image is built (CVE-2026-150246). The Java runtime is 25.0.5.1 (from 25.0.5).
 
 ### Changed
 
