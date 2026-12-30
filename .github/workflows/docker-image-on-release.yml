@@ -47,7 +47,7 @@ env:
   # long-lived branch. One variable for every Sonar call, because the gate and
   # the report must describe the SAME branch: spelling the name out per call is
   # what once let the report quote `main`'s measures under a `develop` heading.
-  SONAR_BRANCH: develop
+  SONAR_BRANCH: feature/train-1.6.1
   # Kept in step with the DNMS ci-v1 gate, so a local pre-cut scan on this version
   # predicts what the release run will say. A newer scanner can surface findings the
   # pinned one missed, which is the point: this gate should fail closed.
