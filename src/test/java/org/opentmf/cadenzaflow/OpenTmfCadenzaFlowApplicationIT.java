@@ -67,7 +67,7 @@ class OpenTmfCadenzaFlowApplicationIT {
 
     r.add("plugin.identity.keycloak.keycloak-issuer-url", () -> issuer);
     r.add("plugin.identity.keycloak.keycloak-admin-url", () -> admin);
-    // The Entra shape of CF-SHARED-CALLBACK-2: the shared URL serves the sign-out only, and
+    // The Entra shape: the shared URL serves the sign-out only, and
     // signing in through it is left switched off, as by default.
     r.add("cadenzaflow.sso.shared-callback-url", () -> "https://ui.example.test/auth/callback");
   }
@@ -238,7 +238,7 @@ class OpenTmfCadenzaFlowApplicationIT {
 
   @Test
   void withoutSharedSignInTheAuthorizeRedirectKeepsTheTemplateRedirectUri() throws Exception {
-    // CF-SHARED-CALLBACK-2, the Entra shape (shared URL set, sign-in through it off): the
+    // The Entra shape (shared URL set, sign-in through it off): the
     // redirect URI stays Spring's template, the per-app Web-type URI Entra requires, and
     // the state carries no cf. prefix. PKCE applies either way.
     HttpResponse<String> response = get("/oauth2/authorization/oidc", null);
@@ -257,7 +257,7 @@ class OpenTmfCadenzaFlowApplicationIT {
 
   @Test
   void withoutALoginPageTheTokenLoginEndpointDoesNotExist() throws Exception {
-    // CF-SHARED-CALLBACK-3: POST /app/login-with-token exists only with
+    // POST /app/login-with-token exists only with
     // cadenzaflow.sso.login-page-url set (LoginWithTokenIT); here it is unset.
     HttpRequest request = HttpRequest.newBuilder()
         .uri(URI.create("http://localhost:" + port + "/cadenzaflow/v1/app/login-with-token"))

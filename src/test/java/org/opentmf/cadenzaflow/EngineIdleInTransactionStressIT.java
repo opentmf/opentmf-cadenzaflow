@@ -13,7 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * ENGINE-JOBS-IDLE-IN-TRANSACTION-1 on the image's pool (auto-commit off, no Hikari
+ * Sessions idle in transaction on the image's pool (auto-commit off, no Hikari
  * {@code schema}): no session of the engine's role stays idle in transaction for
  * {@value EngineIdleInTransactionStressScenario#FINDING_AGE_SECONDS} s or longer - at rest,
  * under the burst, in the drain. See {@link EngineIdleInTransactionStressScenario}.
@@ -47,7 +47,7 @@ class EngineIdleInTransactionStressIT extends EngineIdleInTransactionStressScena
   @Test
   void theEngineLeavesNoSessionIdleInTransactionUnderABurstOfJobs() throws Exception {
     assertThat(pool().getSchema())
-        .as("no Hikari schema, as the image ships it (CF-SCHEMA-FROM-URL-1)").isNull();
+        .as("no Hikari schema, as the image ships it").isNull();
 
     assertThat(runPhases())
         .as("no session of the engine's role is idle in transaction for %d s or longer",

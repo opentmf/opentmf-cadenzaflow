@@ -10,7 +10,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 
 /**
  * Sends an unauthenticated webapp request to the shared page's Cockpit sign-in route
- * ({@code cadenzaflow.sso.login-page-url}, CF-SHARED-CALLBACK-3) with
+ * ({@code cadenzaflow.sso.login-page-url}) with
  * {@code returnTo=<requested path and query>}, instead of starting the server-side OAuth2
  * login. The page signs the user in in the browser, posts the access token to
  * {@code POST /app/login-with-token} and then sends the browser to {@code returnTo}, which

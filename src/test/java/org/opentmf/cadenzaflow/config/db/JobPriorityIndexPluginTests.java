@@ -395,7 +395,7 @@ class JobPriorityIndexPluginTests {
   }
 
   // The former wrapperProceedsUnserializedWhenTheLockCannotBeTaken is gone on purpose:
-  // CF-FRESH-RACE-METADATA-FLAKE-1 flipped the contract to fail-closed, pinned by
+  // the contract is fail-closed now, pinned by
   // aFailedLockAcquisitionFailsTheBootAndNeverRunsTheSchemaOperations above.
 
   @Test

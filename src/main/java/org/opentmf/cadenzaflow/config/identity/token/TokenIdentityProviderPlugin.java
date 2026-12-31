@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * the current request's Spring Security context - and that user's groups are the token's
  * authorities. There is NO directory behind it: no Graph, no Keycloak Admin API, and
  * therefore no {@code User.Read.All}-style permission and no user enumeration, whatever
- * the caller's role (pentest finding V02 is impossible by construction).
+ * the caller's role (user enumeration is impossible by construction).
  *
  * <p>Selected with {@code plugin.identity.provider: token}. Trade-offs, documented in
  * the README: the Admin console's user and group pages show only the signed-in user,

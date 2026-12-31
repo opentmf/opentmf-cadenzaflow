@@ -40,7 +40,7 @@ public class SsoProperties {
   private boolean sharedCallbackSignIn = false;
 
   /**
-   * Absolute URL of the shared page's Cockpit sign-in route (CF-SHARED-CALLBACK-3). When it
+   * Absolute URL of the shared page's Cockpit sign-in route. When it
    * is set, an unauthenticated webapp request is redirected there with
    * {@code returnTo=<requested path>} instead of starting the server-side OAuth2 login. The
    * page signs the user in in the browser and posts the access token to
@@ -57,11 +57,11 @@ public class SsoProperties {
   private Duration bearerSessionMax = DEFAULT_BEARER_SESSION_MAX;
 
   /**
-   * The audiences an {@code X-ID-Token} of {@code POST /app/login-with-token} may carry
-   * (CF-ID-TOKEN-AUDIENCES-1): an ID token whose {@code aud} names any of them passes. An ID
+   * The audiences an {@code X-ID-Token} of {@code POST /app/login-with-token} may carry:
+   * an ID token whose {@code aud} names any of them passes. An ID
    * token is issued to the client that signed the user in, which is the shared page's
    * console client. On Entra that is usually the same app as the webapp registration; on a
-   * Keycloak stack it is a client of its own (e.g. {@code dnms-config-ui}). Empty (the
+   * Keycloak stack it is a client of its own (e.g. {@code shared-console}). Empty (the
    * default): per issuer, the API audiences {@code /engine-rest} accepts from it plus the
    * webapp registration's {@code client-id}, and no audience check for an issuer that
    * declares none, as on {@code /engine-rest}. Set, the list REPLACES that default on every
@@ -90,11 +90,10 @@ public class SsoProperties {
     }
 
     /**
-     * The token claim that names the session's engine user
-     * (OPENTMF-CADENZAFLOW-BEARER-LOGIN-USER-CLAIM-1), for projects on a directory provider, e.g.
-     * {@code email} where the identity provider keys users on their mail address while
-     * {@code /engine-rest} maps tokens by {@code oid}. Empty (the default) keeps the
-     * principal {@code /engine-rest} derives with the issuer's {@code user-claim}. Token
+     * The token claim that names the session's engine user, for projects on a
+     * directory provider, e.g. {@code email} where the identity provider keys users on their
+     * mail address while {@code /engine-rest} maps tokens by {@code oid}. Empty (the default)
+     * keeps the principal {@code /engine-rest} derives with the issuer's {@code user-claim}. Token
      * validation and the authorities are not affected.
      */
     private String userClaim = "";

@@ -23,8 +23,8 @@ import org.springframework.stereotype.Repository;
  * (and retried) once per tree level. The copies carry no {@code CONFIGURATION_} anyway —
  * only originating incidents are retryable.</p>
  *
- * <p>Aggregation stays in the database on purpose: at DNMS volume the incident table
- * holds hundreds of thousands of rows, while the grouped result is bounded by
+ * <p>Aggregation stays in the database on purpose: the incident table can
+ * hold hundreds of thousands of rows, while the grouped result is bounded by
  * definitions × activities × types. Java never sees individual incidents here.</p>
  *
  * @author Cezmi Aslan
@@ -132,7 +132,7 @@ public class IncidentGroupRepository {
         and    i.CONFIGURATION_ is not null
         """);
     appendOptionalIncidentFilters(select, params, request.incidentType(), request.tenantId());
-    // The two "none" markers (CF-INCIDENT-SELECTOR-NULL-IS-NOT-UNSCOPED-1): a null key
+    // The two "none" markers: a null key
     // alone does not filter, the marker says the group has no tenant / no caller.
     if (Boolean.TRUE.equals(request.withoutTenant())) {
       select.append("and    i.TENANT_ID_ is null\n");

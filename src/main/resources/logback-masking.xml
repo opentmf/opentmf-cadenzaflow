@@ -64,12 +64,12 @@
         <path>pin</path>
 
         <!-- ===== CREDENTIAL-CLASS VALUE MASKS =========================
-             The platform floor (dnms combined-rules §13.1), byte-for-byte the
-             same regexes as the shared fragment in pia-team/dnms-service-template.
+             The platform floor, byte-for-byte the same regexes as the fragment
+             other services share ("the shared fragment" below).
              Credential rules are never allowed to diverge per service: a token is
              a token everywhere, and a service that masks fewer of them is simply
              leaking. Copy changes in both directions verbatim; if a rule here
-             stops matching the template's, that is drift, not a decision.
+             stops matching the shared one, that is drift, not a decision.
 
              These matter more here than the path masks suggest. The engine logs
              identity-plugin and REST-client failures verbatim, and a Keycloak
@@ -102,13 +102,12 @@
              and `leaveDigitRunsInsideIdentifiersAlone` fails if it is widened.
              The guard only adds "or preceded by a COMPLETE percent-escape". -->
 
-        <!-- An ADDRESS'S USER INFORMATION (OTMF-THE-ENGINE-IMAGES-MASKING-COVERS-A-PASSWORD-INSIDE-AN-ADDRESS-1).
-             The three rules' values and masks are the shared masking library's, unchanged
-             (dnms-commons-masking at dnms-commons a3e1911, 1.0.5 snapshot -77), so a credential
-             rule does not diverge; its rule-class attribute is not carried (Joran would warn on
+        <!-- An ADDRESS'S USER INFORMATION.
+             The three rules' values and masks are the shared masking library's, unchanged,
+             so a credential rule does not diverge; its rule-class attribute is not carried (Joran would warn on
              it). Ahead of the key=value rule, as in the library.
 
-             1. COMMONS-A-PASSWORD-INSIDE-AN-ADDRESS-IS-MASKED-1: the part between a scheme's //
+             1. A password inside an address: the part between a scheme's //
                 and the at-sign before the host, the user and the password, is masked whole:
                 https://****@localhost:8080/api, jdbc:postgresql://****@db:5432/app. The scheme,
                 the host, its port and the path stay; an at-sign in a path and a plain e-mail
@@ -118,7 +117,7 @@
           <mask>$1****@</mask>
         </valueMask>
 
-        <!-- 2 and 3. COMMONS-A-USER-AND-PASSWORD-BEFORE-A-HOST-WITHOUT-A-SCHEME-IS-MASKED-1: the
+        <!-- 2 and 3. A user and password before a host without a scheme: the
              same user information where the PostgreSQL driver prints it without a scheme. It
              splits an address at its last colon, so for jdbc:postgresql://svc:PW@host:5432/app the
              JDK's UnknownHostException names svc:PW@host (a failed start writes it in the stack
@@ -155,7 +154,7 @@
              not theorised. Keep this rule and the guard below in step.
 
              This alternation is the platform floor's, byte-for-byte with
-             dnms-service-template 1.0.7. -->
+             the shared fragment. -->
         <valueMask>
           <value>(?i)(?:(?&lt;![A-Za-z0-9])|(?&lt;=%[0-9A-Fa-f]{2})|(?&lt;=%25[0-9A-Fa-f]{2}))(bearer|basic)(?:\s|%(?:25)?20|\+)+[A-Za-z0-9._~+/=-]{8,}</value>
           <mask>$1 ****</mask>
@@ -169,11 +168,11 @@
 
              KNOWN DIVERGENCE FROM THE PLATFORM FLOOR, and the one case where the
              "never diverge on a credential rule" note above is knowingly broken.
-             dnms-service-template 1.0.7 took the auth alternation above but left
+             The shared fragment took the auth alternation above but left
              THIS rule on the original `\b`. Its residue is narrower than ours was,
              because its auth rule already catches `Bearer%20…`; what still slips
              there is a scheme-less token after an encoded separator, `?token=%20eyJ…`.
-             Tracked as template 1.0.8, owned by the template; copy the corrected
+             To be corrected in the shared fragment; copy the corrected
              rule back and delete this note once it lands.
 
              A bare `(?&lt;![A-Za-z0-9])` guard was considered and REJECTED - record
@@ -195,8 +194,8 @@
         </valueMask>
 
         <!-- THE TRAILING GUARD of the card, IBAN, phone and digit-run rules is
-             (?![A-Za-z0-9]), "not followed by a letter or digit", never `\b`
-             (CF-MASKING-UNDERSCORE-BOUNDARY-1). An underscore is a word character,
+             (?![A-Za-z0-9]), "not followed by a letter or digit", never `\b`.
+             An underscore is a word character,
              so `\b` found no end between the value and a `_` glued after it and the
              whole value was written IN CLEAR: `DE89370400440532013000_kontoauszug.pdf`,
              `4111 1111 1111 1111_card`, `+4915112345678_tel`, `123456789012_acct`.
@@ -213,10 +212,10 @@
           <mask>****</mask>
         </valueMask>
 
-        <!-- A separated 15- or 14-digit card: American Express 4-6-5, Diners 4-6-4
-             (CF-MASKING-SHAPE-GAPS-1). The rule above is 4-4-4-2..4 only, so
+        <!-- A separated 15- or 14-digit card: American Express 4-6-5, Diners 4-6-4.
+             The rule above is 4-4-4-2..4 only, so
              `3782 822463 10005` stayed in clear in every context. The shape is
-             dnms-commons-masking's own (its `pan` rule after the boundary fix), with
+             the shared masking library's own (its `pan` rule after the boundary fix), with
              this file's guards on both sides. -->
         <valueMask>
           <value>(?:(?&lt;![A-Za-z0-9])|(?&lt;=%[0-9A-Fa-f]{2})|(?&lt;=%25[0-9A-Fa-f]{2}))\d{4}(?:[ -]|%(?:25)?20)\d{6}(?:[ -]|%(?:25)?20)\d{4,5}(?![A-Za-z0-9])</value>
@@ -239,9 +238,9 @@
 
         <!-- The same IBAN written in GROUPS of four, as a statement prints it:
              `DE89 3704 0044 0532 0130 00`, `NO93 8601 1117 947`, and with the blank
-             encoded (`%20`, `%2520`) in a request line (CF-MASKING-GROUPED-IBAN-1).
-             The regex is dnms-commons-masking's grouped IBAN rule BYTE FOR BYTE
-             (feature/train-9 4735b86), so the two fragments match the same values; its
+             encoded (`%20`, `%2520`) in a request line.
+             The regex is the shared masking library's grouped IBAN rule BYTE FOR
+             BYTE, so the two fragments match the same values; its
              leading lookahead keeps the country alternation off every other position
              (measured there: 0.7 to 5.8 times linear on 1 MB of one punctuation
              character, 20 to 32 times without it). The mask is this list's default
@@ -257,21 +256,21 @@
         <value>(?=[A-Z]{2}\d{2}(?: |%))(?:(?&lt;![A-Za-z0-9])|(?&lt;=%[0-9A-Fa-f]{2})|(?&lt;=%25[0-9A-Fa-f]{2}))((?:A[DELTZ]|B[AEGHIRY]|C[HRYZ]|D[EJKO]|E[EGS]|F[IKOR]|G[BEILRT]|H[NRU]|I[ELQST]|JO|K[WZ]|L[BCITUVY]|M[CDEKNRTU]|N[ILO]|OM|P[KLST]|QA|R[OSU]|S[ACDEIKMOTV]|T[LNR]|UA|V[AG]|XK|YE)\d{2})(?:(?:(?: |%(?:25)?20)[A-Z0-9]{4}){3,7}+(?:(?: |%(?:25)?20)[A-Z0-9]{1,4})?|(?:(?: |%(?:25)?20)[A-Z0-9]{4}){2}(?: |%(?:25)?20)[A-Z0-9]{3,4})(?![A-Za-z0-9])</value>
 
         <!-- An international phone number SPACED or GROUPED, as a person or a CRM
-             writes it (CF-MASKING-SHAPE-GAPS-1): `+49 151 12345678`, `0049 151-1234 5678`,
+             writes it: `+49 151 12345678`, `0049 151-1234 5678`,
              `+49 (0)151 12345678` stayed in clear in every context, because the rule
-             below wants the digits contiguous. The body is dnms-commons-masking's spaced
-             `msisdn` rule (CMN-MASK-SPACED-MSISDN-1) byte for byte, so the two fragments
+             below wants the digits contiguous. The body is the shared masking library's spaced
+             `msisdn` rule byte for byte, so the two fragments
              match the same shapes: the same 8 to 15 digits, ONE separator allowed between
              two of them (blank, hyphen, slash, `%20`, the German trunk `(0)`), at least one
              separator, any country code. Not a dot. The LEADING guard is the rule below's
-             union with `\b`, wider than the commons one, for the same `tel+49…` reason.
+             union with `\b`, wider than the library's, for the same `tel+49…` reason.
              It must stay AHEAD of the rule below, which would otherwise mask the first
              group of `+491512738 4950` alone and leave the rest. -->
         <value>(?:\b|(?&lt;![A-Za-z0-9])|(?&lt;=%[0-9A-Fa-f]{2})|(?&lt;=%25[0-9A-Fa-f]{2}))(?:\+|%(?:25)?2[Bb]|00)[1-9](?=\d{0,13}+(?:\h?\(0\)\h?|[-/\h]|%(?:25)?20)\d)(?:(?:\h?\(0\)\h?|[-/\h]|%(?:25)?20)?+\d){7,14}+\d*+</value>
 
         <!-- The German MOBILE number in the national form SPACED or GROUPED: `0151 2738 4950`,
-             `0151/27384950`, `0170-2738-4954` (CF-MASKING-SHAPE-GAPS-1, joined by [C-3216]).
-             dnms-commons-masking's spaced national msisdn rule (CMN-MASK-SPACED-MSISDN-1)
+             `0151/27384950`, `0170-2738-4954`.
+             The shared masking library's spaced national msisdn rule
              byte for byte, its guard included: the 015x/016x/017x prefix, 10 to 12 digits,
              one blank, hyphen, slash or %20 between two digits after the prefix, at least
              one of them. Its leading guard `(?&lt;!\d)` is the WIDER of the two files' here

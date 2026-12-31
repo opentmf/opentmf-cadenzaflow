@@ -1,7 +1,6 @@
-# Stands in for a platform-mounted config file (dnms-deploy's `profilePlatform`).
-# Deliberately SHORTER than the image's standalone whitelist: under the
-# index-merge theory this plan originally carried, the image's tail entries would
-# survive past index 3. They must not.
+# Stands in for a platform-mounted config file.
+# Deliberately SHORTER than the image's standalone whitelist: if lists merged by
+# index, the image's tail entries would survive past index 3. They must not.
 opentmf:
   security:
     issuers:
@@ -17,4 +16,4 @@ opentmf:
         - method: GET
           path: /actuator/metrics/**
           roles:
-            - dnms-admin
+            - acme-admin

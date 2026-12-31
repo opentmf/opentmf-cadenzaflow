@@ -13,8 +13,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * CF-ID-TOKEN-DECODER-BOOT-1, the DNMS stack's shape that crash-looped 1.5.3: single-issuer
- * mode ({@code opentmf.security.jwk-set-uri}, no issuer pinned, no audiences declared) with
+ * The shape that crash-looped 1.5.3: single-issuer mode
+ * ({@code opentmf.security.jwk-set-uri}, no issuer pinned, no audiences declared) with
  * the shared sign-in on and {@code id-token-audiences} unset. The application must boot,
  * and the shared page's ID token, issued to the console's own client, must sign in.
  */

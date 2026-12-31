@@ -22,7 +22,7 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * The end of {@code POST /app/login-with-token} (CF-SHARED-CALLBACK-3): turns a bearer
+ * The end of {@code POST /app/login-with-token}: turns a bearer
  * token, already validated by the resource-server filter in front of it, into a webapp
  * session.
  *

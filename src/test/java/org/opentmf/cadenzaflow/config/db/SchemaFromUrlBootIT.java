@@ -20,7 +20,7 @@ import org.opentmf.cadenzaflow.ItContainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * The CF-SCHEMA-FROM-URL-1 contract: the engine boots with its schema STATED once
+ * The schema contract: the engine boots with its schema STATED once
  * ({@code databaseSchema} plus the prefix the engine insists on, {@code schema + '.'})
  * and REACHED through the JDBC URL's {@code currentSchema} - no connection-pool schema -
  * and every engine table lands in the stated schema, none in {@code public}. The engine

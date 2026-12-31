@@ -37,8 +37,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * The query-plan probe of the incident endpoints: loads a synthetic dataset, shaped
  * like a large deployment's, into the real engine schema and records the
  * {@code EXPLAIN (ANALYZE, BUFFERS)} plans of the grouped-report and retry selects, and of the
- * one-row-per-chain list's count and page scoped by the chain's root process
- * (CF-THE-ONE-ROW-PER-CHAIN-LIST-CAN-BE-SCOPED-BY-THE-CHAINS-ROOT-PROCESS-1),
+ * one-row-per-chain list's count and page scoped by the chain's root process,
  * plus their actual results and wall times. Its OUTPUT is the deliverable — paste
  * {@code target/incident-group-query-plan.txt} into the PR description.
  *

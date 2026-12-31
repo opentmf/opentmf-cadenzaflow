@@ -15,8 +15,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The incident list with ONE row per chain (CF-INCIDENT-LIST-ONE-ROW-PER-CHAIN-1,
- * {@code rootCauseOnly=true}): only the ORIGINATING incident of each chain, the one whose id
+ * The incident list with ONE row per chain
+ * ({@code rootCauseOnly=true}): only the ORIGINATING incident of each chain, the one whose id
  * is its own {@code rootCauseIncidentId}. The copies the engine propagates into each calling
  * instance are left out, so a failure two call activities deep is one row, and offset, limit
  * and the total count count chains. The same predicate the grouped report selects with.

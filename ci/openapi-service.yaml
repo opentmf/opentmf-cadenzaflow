@@ -190,7 +190,7 @@ paths:
       summary: Pageable incident list with the TMF-630 paging contract
       description: >
         Individual active incidents over the engine's stock incident query, paged the
-        way the rest of the estate pages: `offset`/`limit` (defaults 50, max 500),
+        way other TMF-630 services page: `offset`/`limit` (defaults 50, max 500),
         `X-Total-Count`/`X-Result-Count`/`Content-Range` headers, a pagination `Link`
         header (first/prev/next/last), 200/206/416 statuses, `sort` with the TMF
         `-field,other` grammar against a configured allowlist, and `fields=` body

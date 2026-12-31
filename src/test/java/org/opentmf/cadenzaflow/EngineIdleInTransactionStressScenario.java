@@ -27,19 +27,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * ENGINE-JOBS-IDLE-IN-TRANSACTION-1, measured as a container stress run (Cezmi's ruling on
- * the row's Q3): does the engine leave sessions {@code idle in transaction} under a burst of
- * jobs, on the pool settings the image ships (auto-commit off, no Hikari {@code schema})?
+ * A container stress run: does the engine leave sessions {@code idle in transaction} under a
+ * burst of jobs, on the pool settings the image ships (auto-commit off, no Hikari
+ * {@code schema})?
  *
- * <p>The W1 load run of 2026-10-13 saw 8 to 22 such sessions for the engine's role on engine
- * 1.4.1, whose Hikari {@code schema} setting with auto-commit off was the cause found for the
- * adapters; CF-SCHEMA-FROM-URL-1 (1.5.0) removed that setting. This run samples
- * {@code pg_stat_activity} for the engine's role every second in three phases - at rest,
- * under a burst of {@value #INSTANCES} instances with two async jobs each, and in the drain -
- * while the wrapper's own report query also runs on the pool. A FINDING is a session
- * {@code idle in transaction} for {@value #FINDING_AGE_SECONDS} s or longer (the measurement
- * procedure, {@code docs/engine-idle-in-transaction-measurement.md}); a younger one is a
- * transaction caught between two statements, counted but not a finding.</p>
+ * <p>A load run on 2026-10-13 saw 8 to 22 such sessions for the engine's role on engine 1.4.1,
+ * whose Hikari {@code schema} setting with auto-commit off was the cause found; 1.5.0 removed
+ * that setting. This run samples {@code pg_stat_activity} for the engine's role every second in
+ * three phases - at rest, under a burst of {@value #INSTANCES} instances with two async jobs
+ * each, and in the drain - while the wrapper's own report query also runs on the pool. A FINDING
+ * is a session {@code idle in transaction} for {@value #FINDING_AGE_SECONDS} s or longer (the
+ * measurement procedure, {@code docs/engine-idle-in-transaction-measurement.md}); a younger one
+ * is a transaction caught between two statements, counted but not a finding.</p>
  *
  * <p>Two runs of the same scenario: {@link EngineIdleInTransactionStressIT} on the image's
  * pool, which must show no finding, and {@link EngineIdleInTransactionControlIT} with the
@@ -147,7 +146,7 @@ abstract class EngineIdleInTransactionStressScenario {
       phases.add(sample(sampler, "drain", () -> false, DRAIN));
     }
 
-    phases.forEach(phase -> LOG.info("ENGINE-JOBS-IDLE-IN-TRANSACTION-1 [{}] {}",
+    phases.forEach(phase -> LOG.info("Idle in transaction [{}] {}",
         getClass().getSimpleName(), phase));
     assertThat(phases).allSatisfy(phase -> assertThat(phase.samples).as(phase.name).isPositive());
     return phases;

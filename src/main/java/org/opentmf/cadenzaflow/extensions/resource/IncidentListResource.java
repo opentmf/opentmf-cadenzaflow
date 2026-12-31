@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  * reasons (shared base path, RBAC, Jackson), namespaced under {@code /extensions}
  * to stay clear of the upstream contract. The path IS the collection —
  * {@code GET /extensions/incident} lists it, mirroring the stock
- * {@code /engine-rest/incident} collection with the estate's paging contract.
+ * {@code /engine-rest/incident} collection with the TMF-630 paging contract.
  *
  * <p>The timestamp range is HALF-OPEN - {@code incidentTimestampAfter} inclusive,
  * {@code incidentTimestampBefore} exclusive - so consecutive windows chain without
@@ -39,11 +39,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>{@code rootCauseOnly=true} lists ONE row per incident chain, the originating incident;
  * offset, limit, {@code X-Total-Count} and {@code Content-Range} then count chains, and every
- * other filter still applies (CF-INCIDENT-LIST-ONE-ROW-PER-CHAIN-1).
+ * other filter still applies.
  * {@code rootProcessDefinitionKeyIn} then scopes the chains by their ROOT process instance's
  * definition key, wherever in the call tree the failure was raised; without
- * {@code rootCauseOnly=true} it is a 400
- * (CF-THE-ONE-ROW-PER-CHAIN-LIST-CAN-BE-SCOPED-BY-THE-CHAINS-ROOT-PROCESS-1).</p>
+ * {@code rootCauseOnly=true} it is a 400.</p>
  *
  * @author Cezmi Aslan
  */

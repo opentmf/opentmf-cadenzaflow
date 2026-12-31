@@ -7,11 +7,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Binds the estate-standard {@code opentmf.tmf630.paging} keys onto the toolkit's
+ * Binds the standard {@code opentmf.tmf630.paging} keys onto the toolkit's
  * {@link Tmf630PagingSettings}. Bound here by hand because the toolkit's own
  * autoconfigure module is Spring-MVC-only and is deliberately not on the classpath —
  * the property names stay the toolkit's, so a deployment configures this service like
- * any other TMF-630 service in the estate.
+ * any other TMF-630 service.
  *
  * @author Cezmi Aslan
  */

@@ -129,9 +129,9 @@ class SsoPropertiesTests {
   void idTokenAudiencesAreTrimmedWithoutBlanksOrDuplicates() {
     SsoProperties properties = new SsoProperties();
     properties.setIdTokenAudiences(
-        Arrays.asList(" cadenzaflow ", "", null, "dnms-config-ui", "cadenzaflow"));
+        Arrays.asList(" cadenzaflow ", "", null, "shared-console", "cadenzaflow"));
 
-    assertEquals(List.of("cadenzaflow", "dnms-config-ui"), properties.idTokenAudienceOverride());
+    assertEquals(List.of("cadenzaflow", "shared-console"), properties.idTokenAudienceOverride());
     assertEquals(5, properties.getIdTokenAudiences().size());
   }
 

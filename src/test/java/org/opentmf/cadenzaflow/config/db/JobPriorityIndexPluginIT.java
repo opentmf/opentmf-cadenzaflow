@@ -32,7 +32,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * dropped and rebuilt; two engines booting together - the {@code camunda} +
  * {@code camunda-jobs} deployment pair - serialize on the advisory lock and end with
  * exactly one valid index; and the same pair FIRST-booting a schema no engine has ever
- * touched creates it exactly once (the CF-SCHEMA-CREATE-RACE incident shape - without
+ * touched creates it exactly once (the schema-creation race - without
  * the lock one replica dies with ENGINE-03015 and restarts). Each scenario runs in its
  * own schema on one shared container.
  */
@@ -145,7 +145,7 @@ class JobPriorityIndexPluginIT {
 
   @Test
   void twoEnginesBootingTogetherOnAFreshSchemaCreateItExactlyOnce() throws Exception {
-    // The CF-SCHEMA-CREATE-RACE incident shape: camunda and camunda-jobs both running
+    // The schema-creation race: camunda and camunda-jobs both running
     // their FIRST boot against a schema no engine has ever touched. Unserialized, one
     // replica dies with ENGINE-03015 ("act_ge_property ... already exists") and
     // restarts; under the advisory-xact-lock wrap both must boot cleanly, and each

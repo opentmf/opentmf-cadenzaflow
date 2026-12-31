@@ -11,7 +11,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
  * Only a DELEGATED USER token may open a webapp session by {@code POST /app/login-with-token}
- * ({@code cadenzaflow.sso.bearer-login.user-token-only}, default {@code true}; D-457).
+ * ({@code cadenzaflow.sso.bearer-login.user-token-only}, default {@code true}).
  * {@code /engine-rest} also trusts client-credentials tokens of services and workers; they
  * are refused here:
  *

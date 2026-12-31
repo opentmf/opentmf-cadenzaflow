@@ -186,7 +186,7 @@ from that issuer, or the webapp registration's `client-id`; an issuer without `a
 is not audience-checked, as on `/engine-rest`. Set `cadenzaflow.sso.id-token-audiences` to
 narrow it to named clients; a set list replaces the default. This widens nothing on
 `/engine-rest`: the session's identity comes from the access token, and the ID token is kept
-only as the logout's `id_token_hint`. On Entra, the whole estate then needs **one redirect URI per
+only as the logout's `id_token_hint`. On Entra, all applications then need **one redirect URI per
 environment**, and Cockpit no longer needs its own Web-type URI
 ([guide](docs/entra-azure-setup-and-testing-guide.md)).
 
@@ -304,7 +304,7 @@ unauthenticated.
 
 Before 1.3.0 this file was imported unconditionally, so a deployment that mounted **no**
 security block inherited this image's — in role names meaningless to it, and with no
-signal that it had happened. On the DNMS platform chart that meant `/actuator`,
+signal that it had happened. On one deployment that meant `/actuator`,
 `/actuator/metrics` and `/actuator/loggers` answering **200 anonymously** on the
 management port, while the deployment believed its own platform defaults applied.
 
@@ -366,8 +366,8 @@ or you will break probes and scraping.
 > higher-precedence one replaces the other **entirely**; the two do not blend. Splitting
 > a security block across two profiles therefore deletes most of it rather than merging
 > it, and the usual first symptom is a pod that never goes Ready because
-> `/actuator/health/readiness` started answering `401`. Measured on the DNMS chart,
-> 2026-09-09.
+> `/actuator/health/readiness` started answering `401`. Measured on a
+> deployment, 2026-09-09.
 
 ---
 
@@ -387,7 +387,7 @@ or you will break probes and scraping.
 | UC-08 | InspectConfiguration | An administrator reads the effective configuration | FR-03 |
 | UC-40 | ViewGroupedIncidents | An operator reads the active incidents of one root BPMN's call tree, grouped and counted without propagation double-counting | FR-13 |
 | UC-41 | RetryIncidentGroup | An operator retries every incident of one reported group; the engine works through them as batches | FR-14 |
-| UC-42 | BrowseIncidents | A client pages, sorts and filters individual incidents with the estate's TMF-630 paging contract | FR-15 |
+| UC-42 | BrowseIncidents | A client pages, sorts and filters individual incidents with the TMF-630 paging contract | FR-15 |
 
 ### 4.2 Event / message driven
 
@@ -1891,8 +1891,8 @@ the half-open contract.) Timestamps are accepted in ISO-8601 or in the engine fo
 the report's own timestamps come back in.
 
 **Drilling into individual incidents.** `GET …/engine-rest/extensions/incident`
-lists single incidents with the TMF-630 paging contract the rest of the estate
-speaks: `X-Total-Count`/`X-Result-Count`/`Content-Range` headers, a `Link` header
+lists single incidents with the TMF-630 paging contract of the other TMF
+services: `X-Total-Count`/`X-Result-Count`/`Content-Range` headers, a `Link` header
 with first/prev/next/last, and 200/206/416 statuses. Rows carry the engine's fields
 plus definition key/name/version, the activity name, and an `originating` flag —
 `false` marks a copy the engine propagated into an ancestor instance.
@@ -1925,7 +1925,7 @@ Drill into one report group with
 `processDefinitionKeyIn=<key>&activityId=<id>&incidentType=<type>` — the propagated
 copies fall out of that filter naturally, because a copy sits in a different
 definition, on the call activity. (Paging defaults are configurable via the
-estate-standard `opentmf.tmf630.paging.*` keys in a mounted file.)
+toolkit's standard `opentmf.tmf630.paging.*` keys in a mounted file.)
 
 **Retrying a group.** Each entry carries a ready-made `selector`. Post it back with a
 retry count (roles: `writer`/`admin`). If the report was queried with a time window,

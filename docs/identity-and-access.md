@@ -97,11 +97,11 @@ This lets the consoles and single-page UIs of a project use **one** SPA-type red
 
 The rate limit for `login-with-token` belongs to the ingress, not the engine.
 
-### 3.3 A signed-in user the directory does not know (OPENTMF-CADENZAFLOW-UNKNOWN-DIRECTORY-USER-401-1)
+### 3.3 A signed-in user the directory does not know
 
 With `entra` or `keycloak`, a user the container authenticated but the directory does not hold is answered `401` (`OAuth2AuthenticationProvider`). Upstream, the webapp filter would otherwise fail with a 500 (cadenzaflow-bpm-platform issue #120). The `token` provider always knows the signed-in user.
 
-### 3.4 Which claim names the Cockpit user (OPENTMF-CADENZAFLOW-BEARER-LOGIN-USER-CLAIM-1)
+### 3.4 Which claim names the Cockpit user
 
 This matters only for the bearer login (§3.2) **on a directory provider**.
 

@@ -6,12 +6,11 @@ import java.util.List;
 /**
  * The optional filters of the incident list, each mapping 1:1 onto the engine's stock
  * {@code IncidentQuery}. {@code *In} fields carry the already-split comma lists.
- * {@code rootCauseOnly} narrows the list to one row per chain, the originating incident
- * (CF-INCIDENT-LIST-ONE-ROW-PER-CHAIN-1); false is the stock list.
+ * {@code rootCauseOnly} narrows the list to one row per chain, the originating incident;
+ * false is the stock list.
  * {@code rootProcessDefinitionKeyIn} scopes those chains by the definition key of their ROOT
  * process instance, the top of the call tree, wherever in it the failure was raised; it has no
- * stock counterpart and is accepted only with {@code rootCauseOnly}
- * (CF-THE-ONE-ROW-PER-CHAIN-LIST-CAN-BE-SCOPED-BY-THE-CHAINS-ROOT-PROCESS-1).
+ * stock counterpart and is accepted only with {@code rootCauseOnly}.
  *
  * @author Cezmi Aslan
  */

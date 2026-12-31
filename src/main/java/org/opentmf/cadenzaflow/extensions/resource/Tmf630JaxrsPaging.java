@@ -27,8 +27,7 @@ import org.springframework.stereotype.Component;
  * {@link TmfSortParser} parses the {@code -field,other} sort grammar against the
  * configured allowlist. Only the toolkit's Spring-MVC sugar (the {@code @Tmf630Response}
  * annotation, argument resolvers, exception advice) is replaced here — the semantics
- * stay the toolkit's own code, so this service pages like every other TMF-630 service
- * in the estate.
+ * stay the toolkit's own code, so this service pages like every other TMF-630 service.
  *
  * <p>Offset/limit string handling mirrors the toolkit's (package-private) parser:
  * defaults from settings, {@code limit} clamped to {@code max-limit}, and in strict

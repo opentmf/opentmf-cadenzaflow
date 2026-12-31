@@ -59,7 +59,7 @@ in [config-cadenzaflow.yml](../src/main/resources/config-cadenzaflow.yml).
     `opentmf.security.issuers[].audiences` for it: that would widen what `/engine-rest`
     accepts, and the ID token does not need it since 1.5.2. A new session is opened (any previous
     session is invalidated), and the answer is `204` with `Location` = the Cockpit app URL.
-    **Which claim names the user (OPENTMF-CADENZAFLOW-BEARER-LOGIN-USER-CLAIM-1).** With
+    **Which claim names the user.** With
     `plugin.identity.provider: token` there is nothing to set: the engine user is the
     signed-in principal, i.e. the claim `/engine-rest` maps tokens by (on Entra the stable
     `oid`). This setting is for projects on a DIRECTORY provider (`entra`, `keycloak`) whose

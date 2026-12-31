@@ -25,8 +25,8 @@ import org.opentmf.cadenzaflow.extensions.util.EngineRestDateUtil;
  * tenant, any caller). "None" is said explicitly: {@code withoutTenant: true} retries only
  * incidents without a tenant, {@code rootLevelOnly: true} only incidents in the root
  * instance itself (no caller). The report emits both markers on the groups they describe,
- * so a null-tenant or root-level group posted back verbatim stays inside its group
- * (CF-INCIDENT-SELECTOR-NULL-IS-NOT-UNSCOPED-1). A marker together with a value for the
+ * so a null-tenant or root-level group posted back verbatim stays inside its group.
+ * A marker together with a value for the
  * same key is refused.</p>
  *
  * <p>The optional time window ({@code incidentTimestampAfter} inclusive,

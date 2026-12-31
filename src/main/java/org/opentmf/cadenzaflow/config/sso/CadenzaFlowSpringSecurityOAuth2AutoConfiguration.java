@@ -111,7 +111,7 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
   }
 
   /**
-   * ENGINE-COCKPIT-FORBIDDEN-PAGE-1: a signed-in user without an ACCESS grant on a webapp
+   * A signed-in user without an ACCESS grant on a webapp
    * sees this page, not Spring's Whitelabel 403. The administrator groups are read at
    * render time: the identity plugin adds the configured one after the engine is built.
    */
@@ -174,7 +174,7 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
   }
 
   /**
-   * The {@code X-ID-Token} decoder (CF-ID-TOKEN-AUDIENCES-1):
+   * The {@code X-ID-Token} decoder:
    * {@code cadenzaflow.sso.id-token-audiences} when set, else per issuer its API audiences
    * plus the webapp registration's {@code client-id} ({@link IdTokenDecoders#byDefault}).
    */
@@ -281,7 +281,7 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
       http.logout(c -> c.logoutSuccessHandler(ssoLogoutSuccessHandler));
     }
     if (loginPageUrl != null) {
-      // CF-SHARED-CALLBACK-3: the shared page signs the user in, not the server-side login.
+      // The shared page signs the user in, not the server-side login.
       log.info("Unauthenticated webapp requests go to the login page {}", loginPageUrl);
       http.exceptionHandling(handling -> handling.authenticationEntryPoint(
           new LoginPageAuthenticationEntryPoint(loginPageUrl)));
@@ -291,7 +291,7 @@ public class CadenzaFlowSpringSecurityOAuth2AutoConfiguration {
   }
 
   /**
-   * {@code POST /app/login-with-token} (CF-SHARED-CALLBACK-3), ahead of the webapp chain.
+   * {@code POST /app/login-with-token}, ahead of the webapp chain.
    *
    * <p>With {@code cadenzaflow.sso.login-page-url} set, the bearer token is validated by
    * the very {@link ServletJwtSupport} that configures {@code /engine-rest}'s resource

@@ -155,7 +155,7 @@ class LoginWithTokenFilterTests {
     assertRefusedOnce(RefusedLogins.Reason.INVALID_ID_TOKEN);
   }
 
-  /** D-457: a client-credentials token, which /engine-rest accepts, opens no session. */
+  /** A client-credentials token, which /engine-rest accepts, opens no session. */
   @Test
   void aNonUserTokenIsRefusedAndStoresNothing() throws Exception {
     when(userTokenPolicy.refusal(any(), any()))

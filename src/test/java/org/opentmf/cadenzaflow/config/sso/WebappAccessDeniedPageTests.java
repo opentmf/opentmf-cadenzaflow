@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * ENGINE-COCKPIT-FORBIDDEN-PAGE-1: a signed-in user without an ACCESS grant on a webapp is
+ * A signed-in user without an ACCESS grant on a webapp is
  * refused by the engine webapp's own SecurityFilter with {@code sendError(403, "No access
  * rights for cockpit")}; the container then dispatches to Boot's {@code /error}. The page
  * must be ours - naming the group that may open the app and offering the sign-out - and
@@ -32,7 +32,7 @@ class WebappAccessDeniedPageTests {
   private static final String CONTEXT = "/cadenzaflow/v1";
 
   private final WebappAccessDeniedPage page =
-      new WebappAccessDeniedPage("/", () -> List.of("dnms-engine-admin"));
+      new WebappAccessDeniedPage("/", () -> List.of("acme-engine-admin"));
 
   /** Boot's error controller as the container's error dispatch reaches it. */
   private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
@@ -49,7 +49,7 @@ class WebappAccessDeniedPageTests {
         .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
         .andExpect(content().string(containsString("<title>No access</title>")))
         .andExpect(content().string(containsString("Cockpit")))
-        .andExpect(content().string(containsString("dnms-engine-admin")))
+        .andExpect(content().string(containsString("acme-engine-admin")))
         .andExpect(content().string(containsString("href=\"" + CONTEXT + "/logout\"")))
         .andExpect(content().string(not(containsString("Whitelabel"))));
   }

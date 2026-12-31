@@ -5,8 +5,8 @@ import java.io.Serializable;
 import java.time.Instant;
 
 /**
- * The details of a webapp session opened by {@code POST /app/login-with-token}
- * (CF-SHARED-CALLBACK-3), kept on its authentication so they survive in the session and
+ * The details of a webapp session opened by {@code POST /app/login-with-token},
+ * kept on its authentication so they survive in the session and
  * reach the logout.
  *
  * @param idToken the ID token the page sent in {@code X-ID-Token}, validated at login; used

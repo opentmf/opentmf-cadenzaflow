@@ -12,7 +12,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 
 /**
- * Shared set-up of the token-login boot tests (CF-ID-TOKEN-DECODER-BOOT-1): each subclass
+ * Shared set-up of the token-login boot tests: each subclass
  * boots the whole application in one deployment shape of {@code opentmf.security} with the
  * shared sign-in switched on, and signs in through {@code POST /app/login-with-token}.
  * Booting is half the test: 1.5.3 failed to create {@code loginWithTokenFilterChain} on
@@ -22,8 +22,8 @@ abstract class TokenLoginItSupport {
 
   /** The webapp's OIDC client registration (application-it.yml). */
   static final String CLIENT_ID = "camunda-identity-service";
-  /** The shared page's own console client, as on a DNMS Keycloak stack. */
-  static final String CONSOLE_CLIENT_ID = "dnms-config-ui";
+  /** The shared page's own console client, as on a Keycloak stack. */
+  static final String CONSOLE_CLIENT_ID = "shared-console";
 
   @Container
   static final KeycloakContainer KEYCLOAK =

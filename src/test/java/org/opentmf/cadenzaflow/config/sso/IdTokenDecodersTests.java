@@ -28,7 +28,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 
 /**
- * CF-ID-TOKEN-AUDIENCE-CLIENT-ID-1 / CF-SSO-ENTRA-SHAPED-TESTS-1: the {@code X-ID-Token} is an
+ * The {@code X-ID-Token} is an
  * ID token, whose {@code aud} is the OIDC client id. On Entra ID that is NOT the API audience
  * {@code /engine-rest} accepts.
  */
@@ -118,26 +118,26 @@ class IdTokenDecodersTests {
   }
 
   /**
-   * CF-ID-TOKEN-AUDIENCES-1: a Keycloak stack where the shared page's console client
-   * (dnms-config-ui) differs from the engine's registration (cadenzaflow). Both listed.
+   * A Keycloak stack where the shared page's console client
+   * (shared-console) differs from the engine's registration (cadenzaflow). Both listed.
    */
   @Test
   void withTwoClientsListedAnIdTokenOfEitherIsAccepted() {
     OpenTmfSecurityProperties properties = issuers(entry(ISSUER, key, API_AUDIENCE));
     JwtDecoder decoder = IdTokenDecoders.forClients(properties,
-        new TrustedIssuerKeys(properties), List.of("cadenzaflow", "dnms-config-ui"));
+        new TrustedIssuerKeys(properties), List.of("cadenzaflow", "shared-console"));
     Instant exp = Instant.now().plusSeconds(300);
-    String console = mint(key, ISSUER, List.of("dnms-config-ui"), exp);
+    String console = mint(key, ISSUER, List.of("shared-console"), exp);
     String engine = mint(key, ISSUER, List.of("cadenzaflow"), exp);
     String foreign = mint(key, ISSUER, List.of(CLIENT_ID), exp);
 
-    assertEquals(List.of("dnms-config-ui"), decoder.decode(console).getAudience());
+    assertEquals(List.of("shared-console"), decoder.decode(console).getAudience());
     assertEquals(List.of("cadenzaflow"), decoder.decode(engine).getAudience());
     assertThrows(JwtException.class, () -> decoder.decode(foreign));
   }
 
   /**
-   * CF-ID-TOKEN-AUDIENCES-1, the default: an issuer's API audiences plus the registration's
+   * The default: an issuer's API audiences plus the registration's
    * client id. That is whatever 1.5.1 (API audience) or 1.5.2 (client id) accepted.
    */
   @Test
@@ -156,7 +156,7 @@ class IdTokenDecodersTests {
   }
 
   /**
-   * The Keycloak stack shape (Gökhan's stack after the 1.5.2 roll): the realm's issuer entry
+   * The Keycloak stack shape: the realm's issuer entry
    * declares no audiences, so /engine-rest checks none, and the shared page's ID token names
    * its own console client. By default it passes, as in 1.5.1; keys and expiry still apply.
    */
@@ -165,13 +165,13 @@ class IdTokenDecodersTests {
     OpenTmfSecurityProperties properties = issuers(entry(ISSUER, key, null));
     JwtDecoder decoder =
         IdTokenDecoders.byDefault(properties, new TrustedIssuerKeys(properties), "cadenzaflow");
-    String console = mint(key, ISSUER, List.of("dnms-config-ui"), Instant.now().plusSeconds(300));
+    String console = mint(key, ISSUER, List.of("shared-console"), Instant.now().plusSeconds(300));
     String forged =
-        mint(otherKey, ISSUER, List.of("dnms-config-ui"), Instant.now().plusSeconds(300));
+        mint(otherKey, ISSUER, List.of("shared-console"), Instant.now().plusSeconds(300));
     String expired =
-        mint(key, ISSUER, List.of("dnms-config-ui"), Instant.now().minusSeconds(300));
+        mint(key, ISSUER, List.of("shared-console"), Instant.now().minusSeconds(300));
 
-    assertEquals(List.of("dnms-config-ui"), decoder.decode(console).getAudience());
+    assertEquals(List.of("shared-console"), decoder.decode(console).getAudience());
     assertThrows(JwtException.class, () -> decoder.decode(forged));
     assertThrows(JwtException.class, () -> decoder.decode(expired));
   }
@@ -188,7 +188,7 @@ class IdTokenDecodersTests {
             WebappClientIdTests.registration("b", "b-client")));
     Instant exp = Instant.now().plusSeconds(300);
     String engine = mint(key, ISSUER, List.of("cadenzaflow"), exp);
-    String console = mint(key, ISSUER, List.of("dnms-config-ui"), exp);
+    String console = mint(key, ISSUER, List.of("shared-console"), exp);
 
     assertEquals(List.of("cadenzaflow"), decoder.decode(engine).getAudience());
     assertThrows(JwtException.class, () -> decoder.decode(console));
@@ -204,7 +204,7 @@ class IdTokenDecodersTests {
     Instant exp = Instant.now().plusSeconds(300);
     String engine = mint(key, ISSUER, List.of("cadenzaflow"), exp);
     String api = mint(key, ISSUER, List.of(API_AUDIENCE), exp);
-    String console = mint(key, ISSUER, List.of("dnms-config-ui"), exp);
+    String console = mint(key, ISSUER, List.of("shared-console"), exp);
 
     assertEquals(List.of("cadenzaflow"), decoder.decode(engine).getAudience());
     assertEquals(List.of(API_AUDIENCE), decoder.decode(api).getAudience());
@@ -222,7 +222,7 @@ class IdTokenDecodersTests {
   }
 
   /**
-   * CF-ID-TOKEN-DECODER-BOOT-1 (1.5.3 crash-looped on this): single-issuer mode pins no
+   * 1.5.3 crash-looped on this: single-issuer mode pins no
    * issuer and declares no audiences, so the default adds no validator of its own. The
    * decoder must keep Spring's stock validation (expiry), not fail to build.
    */
@@ -232,11 +232,11 @@ class IdTokenDecodersTests {
     properties.setJwkSetUri(jwks(key));
     JwtDecoder decoder =
         IdTokenDecoders.byDefault(properties, new TrustedIssuerKeys(properties), CLIENT_ID);
-    String console = mint(key, ISSUER, List.of("dnms-config-ui"), Instant.now().plusSeconds(300));
+    String console = mint(key, ISSUER, List.of("shared-console"), Instant.now().plusSeconds(300));
     String expired = mint(key, ISSUER, List.of(CLIENT_ID), Instant.now().minusSeconds(300));
     String forged = mint(otherKey, ISSUER, List.of(CLIENT_ID), Instant.now().plusSeconds(300));
 
-    assertEquals(List.of("dnms-config-ui"), decoder.decode(console).getAudience());
+    assertEquals(List.of("shared-console"), decoder.decode(console).getAudience());
     assertThrows(JwtException.class, () -> decoder.decode(expired));
     assertThrows(JwtException.class, () -> decoder.decode(forged));
   }

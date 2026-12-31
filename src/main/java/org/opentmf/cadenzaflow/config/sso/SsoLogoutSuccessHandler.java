@@ -117,7 +117,7 @@ public class SsoLogoutSuccessHandler extends OidcClientInitiatedLogoutSuccessHan
       }
     }
     if (authentication instanceof BearerSessionAuthentication bearer) {
-      // A session opened by POST /app/login-with-token (CF-SHARED-CALLBACK-3): the hint is
+      // A session opened by POST /app/login-with-token: the hint is
       // the ID token the page sent at login, if any. Without one the end-session request
       // goes without id_token_hint (the provider may then ask which account to sign out).
       BearerSessionDetails details = bearer.getDetails();

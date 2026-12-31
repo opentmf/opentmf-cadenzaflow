@@ -12,7 +12,7 @@ import org.cadenzaflow.bpm.engine.rest.mapper.JacksonConfigurator;
 /**
  * Timestamp query parameters for the incident operations endpoints, accepted in
  * ISO-8601 offset form ({@code 2026-09-01T07:58:41Z} or {@code +01:00}) and in the
- * engine REST date format ({@code yyyy-MM-dd'T'HH:mm:ss.SSSZ}) — so estate clients
+ * engine REST date format ({@code yyyy-MM-dd'T'HH:mm:ss.SSSZ}) — so TMF clients
  * and engine-native clients can both reuse values they already have, including
  * timestamps read verbatim from these endpoints' own responses.
  *

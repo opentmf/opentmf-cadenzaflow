@@ -81,7 +81,7 @@ class OAuth2AuthenticationProviderTests {
     assertEquals("gokhan", result.getAuthenticatedUser());
   }
 
-  /** CF-SHARED-CALLBACK-3: a session opened by POST /app/login-with-token. */
+  /** A session opened by POST /app/login-with-token. */
   @Test
   void authenticatedUserIdIsTakenFromABearerSession() {
     Jwt jwt = Jwt.withTokenValue("token")
@@ -99,7 +99,7 @@ class OAuth2AuthenticationProviderTests {
   }
 
   /**
-   * OPENTMF-CADENZAFLOW-UNKNOWN-DIRECTORY-USER-401-1: a signed-in user the identity provider
+   * A signed-in user the identity provider
    * does not know is unsuccessful (the webapp answers 401), instead of reaching the webapp's
    * own lookup, which would NPE into a 500.
    */

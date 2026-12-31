@@ -137,7 +137,7 @@ class AuthorizeTokenFilterTests {
   }
 
   /**
-   * CF-SHARED-CALLBACK-3 (D-455): a bearer session is an ordinary webapp session, capped
+   * A bearer session is an ordinary webapp session, capped
    * at bearer-session-max from its opening; the access token's own expiry does not end it.
    */
   @Test

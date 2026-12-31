@@ -15,7 +15,7 @@ import org.springframework.web.servlet.View;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * The no-access page of the engine webapps (ENGINE-COCKPIT-FORBIDDEN-PAGE-1).
+ * The no-access page of the engine webapps.
  *
  * <p>A user who is signed in but holds no ACCESS grant on a webapp is refused by the engine
  * webapp's own {@code SecurityFilter} with {@code sendError(403, "No access rights for
