@@ -21,8 +21,8 @@ import org.springframework.core.env.StandardEnvironment;
  *
  * <p>Every release up to 1.2.3 imported {@code config-security.yml} unconditionally, so a
  * deployment that mounted no security block of its own was silently governed by this image's ACL,
- * in role names that mean nothing to it. That is not hypothetical: an engine on the DNMS platform
- * chart served {@code /actuator}, {@code /actuator/metrics} and {@code /actuator/loggers}
+ * in role names that mean nothing to it. That is not hypothetical: an engine on one
+ * deployment served {@code /actuator}, {@code /actuator/metrics} and {@code /actuator/loggers}
  * unauthenticated because of it, and a tokenless {@code POST /actuator/loggers/...} returned 204
  * and moved a level from INFO to TRACE.
  *
@@ -129,7 +129,7 @@ class SecurityConfigOwnershipTests {
     @Test
     @DisplayName("identity and authorization endpoints are admin-only, listed above the wildcards")
     void closeIdentityAndAuthorizationEndpointsToAdmins() {
-      // Pentest V02: behind the wildcards alone, any reader token enumerates every user
+      // Behind the wildcards alone, any reader token enumerates every user
       // the identity provider knows, and any writer token edits engine authorizations
       // over plain REST. First match wins, so the ORDER is as load-bearing as the roles.
       List<SecureEndpoint> rules =
@@ -293,7 +293,7 @@ class SecurityConfigOwnershipTests {
     @Test
     @DisplayName("lists REPLACE across sources - they do not merge by index")
     void replaceListsAcrossSourcesRatherThanMergingThem() {
-      // Documents the mechanism the estate corrected by measurement on 2026-09-09. Spring binds a
+      // Documents the mechanism, as measured on 2026-09-09. Spring binds a
       // list from the highest-precedence source that defines it; maps merge per key, lists do not.
       // Kept as a test because getting this wrong once cost a round of analysis.
       ConfigurableEnvironment mounted = configurationWithPlatformMount("platform");
@@ -328,7 +328,7 @@ class SecurityConfigOwnershipTests {
       assertThat(mounted.getProperty("opentmf.security.issuers[0].authorities-claim"))
           .isEqualTo("platform_roles");
       assertThat(mounted.getProperty("opentmf.security.management.secure-endpoints[0].roles[0]"))
-          .isEqualTo("dnms-admin");
+          .isEqualTo("acme-admin");
     }
   }
 }

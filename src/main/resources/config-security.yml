@@ -52,7 +52,7 @@ opentmf:
       # consoles reach these resources through /api/*, and no service calls them
       # on /engine-rest. Admin only, and listed BEFORE the wildcards - behind the
       # wildcards alone, any reader token lists every user and group the identity
-      # provider knows (pentest V02, user enumeration), and any writer token edits
+      # provider knows (user enumeration), and any writer token edits
       # engine authorizations over plain REST. The identity resources are GET-only
       # rows because the identity providers are read-only - a write there fails in
       # the engine regardless; the authorization resource is writable, so every

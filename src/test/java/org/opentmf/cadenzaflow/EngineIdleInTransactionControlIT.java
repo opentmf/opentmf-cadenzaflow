@@ -25,7 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @SpringBootTest
 @ActiveProfiles("it")
-// The Hikari schema of engine 1.4.1, the cause CF-SCHEMA-FROM-URL-1 removed in 1.5.0.
+// The Hikari schema of engine 1.4.1, the cause removed in 1.5.0.
 @TestPropertySource(properties = "spring.datasource.hikari.schema=public")
 class EngineIdleInTransactionControlIT extends EngineIdleInTransactionStressScenario {
 

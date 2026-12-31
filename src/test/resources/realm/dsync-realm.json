@@ -677,9 +677,9 @@
   }, {
     "id" : "c53476a9-3139-4d14-b912-a3273f7b9cc0",
     "username" : "gokhan",
-    "firstName" : "Gökhan",
-    "lastName" : "Demir",
-    "email" : "gokhan.demir@pia-team.com",
+    "firstName" : "Jane",
+    "lastName" : "Doe",
+    "email" : "jane.doe@example.com",
     "emailVerified" : true,
     "createdTimestamp" : 1751708872694,
     "enabled" : true,

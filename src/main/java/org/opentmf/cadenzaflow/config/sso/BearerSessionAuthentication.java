@@ -8,8 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
- * The authentication of a webapp session opened by {@code POST /app/login-with-token}
- * (CF-SHARED-CALLBACK-3).
+ * The authentication of a webapp session opened by {@code POST /app/login-with-token}.
  *
  * <p>Why not keep Spring's {@link JwtAuthenticationToken}: it is {@code @Transient}, and
  * {@code HttpSessionSecurityContextRepository} silently refuses to store a transient

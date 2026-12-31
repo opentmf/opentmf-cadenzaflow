@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Architecture-discipline tests (pattern donor: dnms-store). Baseline coding rules,
+ * Architecture-discipline tests. Baseline coding rules,
  * logging and web-binding discipline, proxy self-call guards, and identity-plugin
  * containment.
  */

@@ -33,7 +33,7 @@ class TokenIdentityIT {
   @DynamicPropertySource
   static void registerProps(DynamicPropertyRegistry r) {
     r.add("plugin.identity.provider", () -> "token");
-    r.add("plugin.identity.token.administrator-group-name", () -> "dnms-platform-admin");
+    r.add("plugin.identity.token.administrator-group-name", () -> "acme-platform-admin");
     r.add("plugin.identity.token.authority-prefix", () -> "ROLE_");
   }
 
@@ -62,46 +62,46 @@ class TokenIdentityIT {
   void ymlPropertiesBindToThePluginConfiguration() {
     var plugin =
         applicationContext.getBean(org.opentmf.cadenzaflow.config.TokenIdentityProvider.class);
-    Assertions.assertEquals("dnms-platform-admin", plugin.getAdministratorGroupName());
+    Assertions.assertEquals("acme-platform-admin", plugin.getAdministratorGroupName());
     Assertions.assertEquals("ROLE_", plugin.getAuthorityPrefix());
   }
 
   @Test
   void startupBootstrapGrantsAdminAuthorizationsInTheDatabase() {
-    // postProcessEngineBuild resolved 'dnms-platform-admin' off-request and persisted grants
+    // postProcessEngineBuild resolved 'acme-platform-admin' off-request and persisted grants
     Assertions.assertTrue(processEngine.getAuthorizationService().createAuthorizationQuery()
-        .groupIdIn("dnms-platform-admin").count() > 0);
+        .groupIdIn("acme-platform-admin").count() > 0);
     Assertions.assertTrue(((org.cadenzaflow.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl)
         processEngine.getProcessEngineConfiguration()).getAdminGroups()
-        .contains("dnms-platform-admin"));
+        .contains("acme-platform-admin"));
   }
 
   @Test
   void engineSeesOnlyTheSignedInPrincipalViaCommandContext() {
-    signIn(EMAIL, "ROLE_dnms-read");
+    signIn(EMAIL, "ROLE_acme-read");
 
     User user = processEngine.getIdentityService().createUserQuery().userId(EMAIL).singleResult();
     Assertions.assertNotNull(user);
     Assertions.assertEquals(EMAIL, user.getId());
     Assertions.assertEquals(1, processEngine.getIdentityService().createUserQuery().count());
-    // user enumeration is impossible by construction (pentest V02)
+    // user enumeration is impossible by construction
     Assertions.assertEquals(0,
         processEngine.getIdentityService().createUserQuery().userId("intruder").count());
   }
 
   @Test
   void engineResolvesGroupsFromTheTokenAuthoritiesWithThePrefixStripped() {
-    signIn(EMAIL, "ROLE_dnms-read", "ROLE_dnms-platform-admin");
+    signIn(EMAIL, "ROLE_acme-read", "ROLE_acme-platform-admin");
 
     var groups = processEngine.getIdentityService().createGroupQuery().groupMember(EMAIL).list();
     Assertions.assertEquals(2, groups.size());
     Assertions.assertTrue(groups.stream().map(Group::getId).toList()
-        .containsAll(java.util.List.of("dnms-read", "dnms-platform-admin")));
+        .containsAll(java.util.List.of("acme-read", "acme-platform-admin")));
   }
 
   @Test
   void passwordLoginIsRejectedTokenOnly() {
-    signIn(EMAIL, "ROLE_dnms-read");
+    signIn(EMAIL, "ROLE_acme-read");
     Assertions.assertFalse(
         processEngine.getIdentityService().checkPassword(EMAIL, "any-password"));
   }

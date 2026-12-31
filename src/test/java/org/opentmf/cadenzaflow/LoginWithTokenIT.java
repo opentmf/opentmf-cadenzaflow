@@ -37,7 +37,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * CF-SHARED-CALLBACK-3: Cockpit signs in through the shared page by token. The page (played
+ * Cockpit signs in through the shared page by token. The page (played
  * by the test) posts an access token to {@code POST /app/login-with-token}; the token is
  * validated as {@code /engine-rest} validates bearers (here: an
  * {@code opentmf.security.issuers[]} entry with an audience, the shape of
@@ -54,8 +54,8 @@ class LoginWithTokenIT {
   private static final String AUDIENCE = "it-client";
   // The webapp's OIDC client registration (application-it.yml): the aud of its ID tokens.
   private static final String CLIENT_ID = "camunda-identity-service";
-  // The UIs' shared console client (DNMS: dnms-config-ui): on Keycloak stacks the shared
-  // page signs in with it, so ITS id is the ID token's aud (CF-ID-TOKEN-AUDIENCES-1).
+  // The UIs' shared console client: on Keycloak stacks the shared
+  // page signs in with it, so ITS id is the ID token's aud.
   private static final String CONSOLE_CLIENT_ID = "shared-console";
   // A user the IT's Keycloak directory knows (dsync realm import): the webapp looks the
   // signed-in user up in the identity provider and cannot authenticate an unknown one.
@@ -148,7 +148,7 @@ class LoginWithTokenIT {
     r.add("opentmf.security.issuers[0].name", () -> "it");
     r.add("opentmf.security.issuers[0].issuer", () -> ISSUER.issuer);
     r.add("opentmf.security.issuers[0].jwk-set-uri", () -> ISSUER.jwkSetUri);
-    // A directory-provider project's shape (OPENTMF-CADENZAFLOW-BEARER-LOGIN-USER-CLAIM-1):
+    // A directory-provider project's shape:
     // /engine-rest maps tokens by the stable `oid`, while the directory keys users on their
     // mail address - so the Cockpit login names its user by `email` (bearer-login.user-claim).
     r.add("opentmf.security.issuers[0].user-claim", () -> "oid");
@@ -208,7 +208,7 @@ class LoginWithTokenIT {
   }
 
   /**
-   * OPENTMF-CADENZAFLOW-UNKNOWN-DIRECTORY-USER-401-1: a signed-in user the identity provider
+   * A signed-in user the identity provider
    * does not know. The engine webapp's own filter would NPE on its null lookup (500); the
    * wrapper's provider answers unsuccessful first, so the webapp says 401.
    */
@@ -243,7 +243,7 @@ class LoginWithTokenIT {
   }
 
   /**
-   * D-457: /engine-rest accepts a client-credentials token, the bearer login does not. The
+   * /engine-rest accepts a client-credentials token, the bearer login does not. The
    * Keycloak shape: a service account's preferred_username, user claim present.
    */
   @Test
@@ -282,7 +282,7 @@ class LoginWithTokenIT {
   }
 
   /**
-   * CF-ID-TOKEN-AUDIENCE-CLIENT-ID-1 (V209): an Entra ID token's {@code aud} is the console's
+   * An Entra ID token's {@code aud} is the console's
    * client id alone, never the API audience. It must open the session, and it must still be
    * refused as a bearer token by the REST API.
    */
@@ -300,7 +300,7 @@ class LoginWithTokenIT {
   }
 
   /**
-   * CF-ID-TOKEN-AUDIENCES-1 (1.5.2 on Gökhan's stack): the shared page signs in with the
+   * The shared page signs in with the
    * console's own client, not the engine's registration, so the ID token names only it.
    */
   @Test
@@ -331,7 +331,7 @@ class LoginWithTokenIT {
   }
 
   /**
-   * CF-SSO-ENTRA-SHAPED-TESTS-1: behind an AWS ALB with OIDC, the login request carries two
+   * Behind an AWS ALB with OIDC, the login request carries two
    * JWTs (Bearer + X-ID-Token) PLUS the ALB's session cookies, which it splits into 4 KB
    * shards. ~20 KB of headers in all; the image's 8KB limit answered 400 before the
    * application saw the request.

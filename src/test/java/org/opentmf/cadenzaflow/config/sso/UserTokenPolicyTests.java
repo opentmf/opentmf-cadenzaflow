@@ -16,7 +16,7 @@ import org.opentmf.security.config.ResolvedIssuer;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * D-457: only a delegated user token opens a webapp session. The Entra cells are judged on
+ * Only a delegated user token opens a webapp session. The Entra cells are judged on
  * the claims Entra issues: a delegated token carries {@code scp} and {@code idtyp=user}
  * (or none); a client-credentials token carries {@code idtyp=app} and {@code roles}, no
  * {@code scp}.
@@ -24,14 +24,14 @@ import org.springframework.security.oauth2.jwt.Jwt;
 class UserTokenPolicyTests {
 
   private static final String ENTRA = "https://login.microsoftonline.com/tenant-id/v2.0";
-  private static final String KEYCLOAK = "https://keycloak.test/realms/dnms";
+  private static final String KEYCLOAK = "https://keycloak.test/realms/acme";
 
   private final UserTokenPolicy policy = new UserTokenPolicy(List.of(
       issuer(ENTRA, "email"), issuer(KEYCLOAK, "email")));
 
   @Test
   void anEntraDelegatedUserTokenIsAccepted() {
-    Jwt jwt = jwt(ENTRA, Map.of("email", "gokhan@example.test", "scp", "dnms.api",
+    Jwt jwt = jwt(ENTRA, Map.of("email", "gokhan@example.test", "scp", "acme.api",
         "idtyp", "user"));
     assertEquals(Optional.empty(), policy.refusal(jwt, "gokhan@example.test"));
   }
@@ -39,7 +39,7 @@ class UserTokenPolicyTests {
   @Test
   void anEntraClientCredentialsTokenIsRefused() {
     Jwt jwt = jwt(ENTRA, Map.of("email", "worker@example.test", "idtyp", "app",
-        "roles", List.of("dnms-write")));
+        "roles", List.of("acme-write")));
     assertRefused(policy.refusal(jwt, "worker@example.test"), "idtyp=app");
   }
 
@@ -60,7 +60,7 @@ class UserTokenPolicyTests {
   @Test
   void aKeycloakServiceAccountTokenIsRefused() {
     Jwt jwt = jwt(KEYCLOAK, Map.of("email", "flow@example.test",
-        "preferred_username", "service-account-dnms-flow"));
+        "preferred_username", "service-account-acme-flow"));
     assertRefused(policy.refusal(jwt, "flow@example.test"), "service-account");
   }
 
@@ -76,7 +76,7 @@ class UserTokenPolicyTests {
     Locale.setDefault(Locale.forLanguageTag("tr-TR"));
     try {
       Jwt jwt = jwt(KEYCLOAK, Map.of("email", "flow@example.test",
-          "preferred_username", "SERVICE-ACCOUNT-DNMS-FLOW"));
+          "preferred_username", "SERVICE-ACCOUNT-ACME-FLOW"));
       Optional<String> refusal = policy.refusal(jwt, "flow@example.test");
       assertSoftly(softly -> {
         softly.assertThat(refusal).as("a refusal").isPresent();
@@ -106,10 +106,10 @@ class UserTokenPolicyTests {
     UserTokenPolicy byEmail = new UserTokenPolicy(List.of(issuer(ENTRA, "oid")), "email");
 
     Jwt withEmail = jwt(ENTRA, Map.of("oid", "the-oid", "email", "gokhan@example.test",
-        "scp", "dnms.api"));
+        "scp", "acme.api"));
     assertEquals(Optional.empty(), byEmail.refusal(withEmail, "gokhan@example.test"));
 
-    Jwt withoutEmail = jwt(ENTRA, Map.of("oid", "the-oid", "scp", "dnms.api"));
+    Jwt withoutEmail = jwt(ENTRA, Map.of("oid", "the-oid", "scp", "acme.api"));
     assertRefused(byEmail.refusal(withoutEmail, "the-oid"), "'email'");
   }
 

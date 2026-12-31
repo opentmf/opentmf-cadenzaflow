@@ -32,7 +32,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles("it")
 class EntraIdentityIT {
 
-  private static final String EMAIL = "gokhan.demir@pia-team.com";
+  private static final String EMAIL = "jane.doe@example.com";
 
   // started before the Spring context so @DynamicPropertySource can hand out its URL
   private static final WireMockServer GRAPH = new WireMockServer(0);
@@ -51,8 +51,8 @@ class EntraIdentityIT {
     GRAPH.stubFor(get(urlPathEqualTo("/v1.0/users"))
         .withQueryParam("$filter", equalTo("mail eq '" + EMAIL + "'"))
         .willReturn(okJson("{\"value\":[{\"id\":\"u-1\",\"mail\":\"" + EMAIL + "\","
-            + "\"userPrincipalName\":\"gokhan@test-tenant\",\"givenName\":\"Gokhan\","
-            + "\"surname\":\"Demir\",\"displayName\":\"Gokhan Demir\"}]}")));
+            + "\"userPrincipalName\":\"jane@test-tenant\",\"givenName\":\"Jane\","
+            + "\"surname\":\"Doe\",\"displayName\":\"Jane Doe\"}]}")));
     // the user's transitive groups
     GRAPH.stubFor(get(urlPathEqualTo("/v1.0/users/u-1/transitiveMemberOf/microsoft.graph.group"))
         .willReturn(okJson("{\"value\":["
@@ -118,7 +118,7 @@ class EntraIdentityIT {
     User user = processEngine.getIdentityService().createUserQuery().userId(EMAIL).singleResult();
     Assertions.assertNotNull(user);
     Assertions.assertEquals(EMAIL, user.getId());
-    Assertions.assertEquals("Gokhan", user.getFirstName());
+    Assertions.assertEquals("Jane", user.getFirstName());
   }
 
   @Test

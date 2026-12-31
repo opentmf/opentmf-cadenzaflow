@@ -25,8 +25,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
- * The decoder for the {@code X-ID-Token} of {@code POST /app/login-with-token}
- * (CF-ID-TOKEN-AUDIENCE-CLIENT-ID-1, CF-ID-TOKEN-AUDIENCES-1).
+ * The decoder for the {@code X-ID-Token} of {@code POST /app/login-with-token}.
  *
  * <p>An ID token is issued to the OIDC client that signed the user in, so its {@code aud} is
  * that client's id, which need not be an API audience {@code /engine-rest} accepts. This
@@ -122,7 +121,7 @@ final class IdTokenDecoders {
     }
     // Nothing to add (single-issuer mode, no audiences): keep the stock validators, as the
     // API decoder does. createDefaultWithValidators refuses an empty list, which is how
-    // 1.5.3 failed to boot on that shape (CF-ID-TOKEN-DECODER-BOOT-1).
+    // 1.5.3 failed to boot on that shape.
     if (!validators.isEmpty()) {
       decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(validators));
     }

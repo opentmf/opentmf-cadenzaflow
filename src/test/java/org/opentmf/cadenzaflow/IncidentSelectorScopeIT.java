@@ -43,7 +43,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * CF-INCIDENT-SELECTOR-NULL-IS-NOT-UNSCOPED-1: a group's {@code selector}, posted back
+ * A group's {@code selector}, posted back
  * verbatim, retries that one group only - also when a key it echoes is NULL.
  *
  * <p>The report groups on the incident's tenant and on its caller, so a null tenant and a
@@ -54,7 +54,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * group share root, definition, version and activity and differ only in the caller.
  * The verbatim tests post one group's selector back and expect exactly that group's one
  * incident, the other three groups untouched; the marker tests write the request by hand
- * (Cezmi's ruling: an omitted key still means any, {@code withoutTenant} and
+ * (an omitted key still means any, {@code withoutTenant} and
  * {@code rootLevelOnly} say "none", and the report emits them).</p>
  *
  * <p>Boot as {@link IncidentOperationsIT}: Testcontainers PostgreSQL via the datasource
@@ -208,27 +208,27 @@ class IncidentSelectorScopeIT {
 
   @Test
   void aCalledGroupOfOneTenantStaysInsideItsGroup() throws Exception {
-    // Control: both keys echoed with a value. Green before the row.
+    // Control: both keys echoed with a value. Green before the fix too.
     assertVerbatimRetryTouchesOnlyItsGroup("scopeTenantCalled", TENANT, true);
   }
 
   @Test
   void aNullTenantSelectorStaysOutOfTheOtherTenant() throws Exception {
-    // Tenant echoed as null, caller echoed with a value. Before the row the null tenant
+    // Tenant echoed as null, caller echoed with a value. Before the fix the null tenant
     // drops the tenant filter and tenant-a's called incident is retried with it.
     assertVerbatimRetryTouchesOnlyItsGroup("scopeNullTenant", null, true);
   }
 
   @Test
   void aRootLevelSelectorStaysOutOfTheCalledGroup() throws Exception {
-    // Tenant echoed with a value, caller echoed as null. Before the row the null caller
+    // Tenant echoed with a value, caller echoed as null. Before the fix the null caller
     // drops the caller filter and the called incident of the same activity is retried.
     assertVerbatimRetryTouchesOnlyItsGroup("scopeRootLevel", TENANT, false);
   }
 
   @Test
   void aSelectorWithBothKeysNullTouchesOnlyItsOwnIncident() throws Exception {
-    // Both echoed as null: before the row this retries all four groups.
+    // Both echoed as null: before the fix this retries all four groups.
     assertVerbatimRetryTouchesOnlyItsGroup("scopeBothNull", null, false);
   }
 

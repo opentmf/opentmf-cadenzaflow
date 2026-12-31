@@ -11,7 +11,7 @@ import org.cadenzaflow.bpm.engine.impl.persistence.entity.AuthorizationEntity;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Keeps the administrator group from locking itself out (pentest finding V01): an
+ * Keeps the administrator group from locking itself out: an
  * administrator - or, on {@code /engine-rest}, any caller the role rules let through -
  * could re-point or delete the administrator group's own grants, after which every
  * member of that group loses Cockpit, Admin and Tasklist until a restart re-creates

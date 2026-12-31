@@ -8,7 +8,7 @@ cadenzaflow.bpm:
   # How OBJECT process variables are serialized when the caller does not name a
   # format. The engine's own default is application/x-java-serialized-object, which
   # stores a Java-serialized blob: unreadable in Cockpit, unreadable to the external
-  # task workers and dnms services that are not Java, and a deserialization sink on
+  # task workers and services that are not Java, and a deserialization sink on
   # the way back in. JSON is readable by every consumer and needs no shared classes.
   # Spin's JSON dataformat is already on the classpath, so nothing else is required.
   default-serialization-format: application/json
@@ -107,7 +107,7 @@ cadenzaflow.incidents:
     # the engine's invocations-per-batch-job / batch-jobs-per-seed tuning.
     chunk-size: 20000
 
-# TMF-630 paging for /engine-rest/extensions/incident — the toolkit's estate-standard keys
+# TMF-630 paging for /engine-rest/extensions/incident — the toolkit's standard keys
 # (default-limit 50, max-limit 500, strict-mode true are the shipped defaults and are
 # not restated). The allowlist names every sort field the list accepts; an unknown
 # name is a 400. It must stay in step with IncidentSortMapping.

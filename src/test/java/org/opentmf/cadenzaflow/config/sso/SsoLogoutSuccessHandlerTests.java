@@ -68,7 +68,7 @@ class SsoLogoutSuccessHandlerTests {
             "the-id-token",
             Instant.now(),
             Instant.now().plusSeconds(60),
-            Map.of("sub", "user-uuid", "email", "gokhan.demir@pia-team.com"));
+            Map.of("sub", "user-uuid", "email", "jane.doe@example.com"));
     OidcUser oidcUser = new DefaultOidcUser(List.of(), idToken, "email");
     OAuth2AuthenticationToken authentication =
         new OAuth2AuthenticationToken(oidcUser, List.of(), "keycloak");
@@ -128,7 +128,7 @@ class SsoLogoutSuccessHandlerTests {
             "entra-id-token",
             Instant.now(),
             Instant.now().plusSeconds(60),
-            Map.of("sub", "user-uuid", "email", "gokhan.demir@pia-team.com"));
+            Map.of("sub", "user-uuid", "email", "jane.doe@example.com"));
     OidcUser oidcUser = new DefaultOidcUser(List.of(), idToken, "email");
     OAuth2AuthenticationToken authentication =
         new OAuth2AuthenticationToken(oidcUser, List.of(), "azure");
@@ -187,7 +187,7 @@ class SsoLogoutSuccessHandlerTests {
             "entra-id-token",
             Instant.now(),
             Instant.now().plusSeconds(60),
-            Map.of("sub", "user-uuid", "email", "gokhan.demir@pia-team.com"));
+            Map.of("sub", "user-uuid", "email", "jane.doe@example.com"));
     OidcUser oidcUser = new DefaultOidcUser(List.of(), idToken, "email");
     OAuth2AuthenticationToken authentication =
         new OAuth2AuthenticationToken(oidcUser, List.of(), "oidc");
@@ -222,7 +222,7 @@ class SsoLogoutSuccessHandlerTests {
   }
 
   /**
-   * CF-SHARED-CALLBACK-3: a session opened by POST /app/login-with-token signs out the same
+   * A session opened by POST /app/login-with-token signs out the same
    * way, with the ID token the page sent at login as the hint.
    */
   @Test
@@ -273,12 +273,12 @@ class SsoLogoutSuccessHandlerTests {
             .build();
     Jwt jwt = Jwt.withTokenValue("access-token")
         .header("alg", "RS256")
-        .claim("email", "gokhan.demir@pia-team.com")
+        .claim("email", "jane.doe@example.com")
         .issuedAt(Instant.now())
         .expiresAt(Instant.now().plusSeconds(300))
         .build();
     BearerSessionAuthentication authentication = new BearerSessionAuthentication(
-        jwt, "gokhan.demir@pia-team.com", List.of(), details);
+        jwt, "jane.doe@example.com", List.of(), details);
 
     OAuth2Properties properties = new OAuth2Properties();
     properties.getSsoLogout().setPostLogoutRedirectUri("{baseUrl}/app/");

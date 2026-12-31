@@ -30,7 +30,7 @@ public class OAuth2AuthenticationProvider extends ContainerBasedAuthenticationPr
     }
 
     // OAuth2AuthenticationToken: the server-side OIDC login. BearerSessionAuthentication: a
-    // session opened by POST /app/login-with-token (CF-SHARED-CALLBACK-3), whose name is
+    // session opened by POST /app/login-with-token, whose name is
     // the user claim engine-rest maps its bearer tokens with.
     if (!(authentication instanceof OAuth2AuthenticationToken
         || authentication instanceof BearerSessionAuthentication)) {
@@ -55,8 +55,7 @@ public class OAuth2AuthenticationProvider extends ContainerBasedAuthenticationPr
   }
 
   /**
-   * Whether the engine's identity provider knows the user
-   * (OPENTMF-CADENZAFLOW-UNKNOWN-DIRECTORY-USER-401-1). A session whose webapp authentication
+   * Whether the engine's identity provider knows the user. A session whose webapp authentication
    * for this engine already names the user was looked up before, so the directory is asked
    * only once per session, not on every request.
    */

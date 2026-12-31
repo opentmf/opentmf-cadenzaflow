@@ -39,7 +39,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * CF-SHARED-CALLBACK-1/-2, the Keycloak shape: with {@code cadenzaflow.sso.shared-callback-url}
+ * The Keycloak shape: with {@code cadenzaflow.sso.shared-callback-url}
  * set and {@code shared-callback-sign-in} true, Cockpit's sign-in leaves through the shared
  * browser callback and still completes on this application's own
  * {@code /login/oauth2/code/oidc}. The Entra shape (sign-in off) is pinned in

@@ -171,8 +171,8 @@ public class TokenIdentityProviderSession implements ReadOnlyIdentityProvider {
     UserEntity user = new UserEntity();
     user.setId(authentication.getName());
     user.setEmail(authentication.getName());
-    // Cockpit's header shows "firstName lastName" and renders a missing name as "null"
-    // (ENGINE-COCKPIT-USER-LABEL-NULL-1): the token's names, or a readable fallback.
+    // Cockpit's header shows "firstName lastName" and renders a missing name as "null":
+    // the token's names, or a readable fallback.
     Map<String, Object> claims = claims(authentication);
     String firstName = claim(claims, "given_name");
     String lastName = claim(claims, "family_name");

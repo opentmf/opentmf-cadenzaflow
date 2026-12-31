@@ -386,7 +386,7 @@ class LogbackMaskingTests {
   }
 
   /**
-   * CF-MASKING-UNDERSCORE-BOUNDARY-1: an underscore glued to a value on either side. The underscore
+   * An underscore glued to a value on either side. The underscore
    * is a word character, so a trailing {@code \b} found no end between the value and a {@code _}
    * after it and the WHOLE value was written in clear (a file name {@code kontoauszug_<IBAN>.pdf}
    * read from the other side, a variable name, a key suffix). One case before and one after, per
@@ -443,8 +443,8 @@ class LogbackMaskingTests {
   }
 
   /**
-   * CF-MASKING-GROUPED-IBAN-1: an IBAN written in groups of four, with the commons cells
-   * mirrored. The regex is dnms-commons-masking's (4735b86) byte for byte; the
+   * An IBAN written in groups of four, with the shared masking library's cells
+   * mirrored. The regex is the library's byte for byte; the
    * expected outputs carry this fragment's whole-value mask instead of "DE89****".
    */
   @Nested
@@ -489,10 +489,11 @@ class LogbackMaskingTests {
   }
 
   /**
-   * CF-MASKING-SHAPE-GAPS-1: two value shapes no rule matched in ANY context, before the row -
+   * Value shapes no rule matched in ANY context before the fix -
    * a card written 4-6-5 / 4-6-4 (American Express, Diners), an international phone number
-   * with separators, and a German mobile number in the national form with separators. Each shape is measured with an underscore, a space and a dot on either
-   * side. The shapes are dnms-commons-masking's own, so the two fragments match the same values.
+   * with separators, and a German mobile number in the national form with separators.
+   * Each shape is measured with an underscore, a space and a dot on either side. The shapes are
+   * the shared masking library's own, so the two fragments match the same values.
    */
   @Nested
   @DisplayName("separated card and phone shapes")
@@ -577,7 +578,7 @@ class LogbackMaskingTests {
 
     @Test
     void maskTheWholeNumberWhenOnlyItsLastGroupIsSeparated() {
-      // Before the row the contiguous phone rule took "+491512738" alone and left "4950".
+      // Before the fix the contiguous phone rule took "+491512738" alone and left "4950".
       assertThat(encode("notifying +491512738 4950 ok", Map.of()))
           .contains("notifying " + MASK + " ok").doesNotContain("2738 4950");
     }
@@ -592,8 +593,8 @@ class LogbackMaskingTests {
 
   /**
    * The three places this service's PII rules deliberately differ from the shared platform
-   * fragment in {@code pia-team/dnms-service-template}. Each case exists so the difference is
-   * provably a decision rather than drift: an edit that "aligns with the template" fails here and
+   * fragment. Each case exists so the difference is
+   * provably a decision rather than drift: an edit that "aligns with the fragment" fails here and
    * has to argue with the reasoning recorded in {@code logback-masking.xml}, instead of quietly
    * changing what the engine writes to a log collector.
    */
@@ -612,8 +613,8 @@ class LogbackMaskingTests {
 
     @Test
     void maskTheWholeGroupedIbanToo() {
-      // CF-MASKING-GROUPED-IBAN-1: the grouped form follows the compact form of this
-      // fragment, never the commons mask "DE89****", so one IBAN is never treated
+      // The grouped form follows the compact form of this
+      // fragment, never the library's mask "DE89****", so one IBAN is never treated
       // differently by how it is written.
       String json = encode("payment for DE89 3704 0044 0532 0130 00 accepted", Map.of());
 

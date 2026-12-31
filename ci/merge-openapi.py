@@ -13,7 +13,7 @@ whenever the engine version bumps:
     python ci/merge-openapi.py --check  # CI: exit 1 when the committed file differs
 
 `--check` regenerates in memory and compares with the committed file (line endings
-normalised). It fails on both ways the file drifts (CF-OPENAPI-GENERATED-IN-STEP-1): an
+normalised). It fails on both ways the file drifts: an
 engine bump without a regeneration, and a hand edit of the generated file instead of
 ci/openapi-service.yaml.
 

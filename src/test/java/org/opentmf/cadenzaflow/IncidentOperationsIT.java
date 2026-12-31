@@ -316,8 +316,7 @@ class IncidentOperationsIT {
         .isEqualTo("/cadenzaflow/v1/engine-rest/incident/" + row.get("id").asText());
 
     // Last page: still 206 - the toolkit reserves 200 for "the whole result fits
-    // from offset 0" (the plan's step-4 draft expected 200 here; the toolkit's
-    // actual estate-wide semantics win).
+    // from offset 0" (the toolkit's own semantics, the same in every service).
     HttpResponse<String> lastPage = get(
         "/engine-rest/extensions/incident?processDefinitionKeyIn=childFlow&limit=2&offset=2",
         readerToken());
@@ -359,7 +358,7 @@ class IncidentOperationsIT {
   @Test
   @Order(4)
   void rootCauseOnlyListsOneRowPerChainAndCountsChains() throws Exception {
-    // CF-INCIDENT-LIST-ONE-ROW-PER-CHAIN-1. Read-only, on step 1's state: three child
+    // Read-only, on step 1's state: three child
     // failures inside a call activity = six raw rows (three originating + three parent
     // copies) = three chains.
     HttpResponse<String> raw = get("/engine-rest/extensions/incident?limit=2", readerToken());
@@ -639,7 +638,7 @@ class IncidentOperationsIT {
   @Test
   @Order(12)
   void rootProcessDefinitionKeyInScopesChainsByTheirRootProcess() throws Exception {
-    // CF-THE-ONE-ROW-PER-CHAIN-LIST-CAN-BE-SCOPED-BY-THE-CHAINS-ROOT-PROCESS-1. A chain two
+    // A chain two
     // call activities deep: rootFlow -> midFlow -> leafFlow, failing in leafFlow, so its
     // originating incident is leafFlow's and rootFlow holds only a copy. On top of step 10's
     // state: three parentFlow chains (v1, failing in childFlow).
@@ -706,7 +705,7 @@ class IncidentOperationsIT {
 
   @Test
   void theAdminGroupsOwnGrantCannotBeRepointedThroughEngineRest() throws Exception {
-    // Pentest V01 through the door the services actually have: on /engine-rest the
+    // Through the door the services actually have: on /engine-rest the
     // engine sees no authenticated user, so without the guard a writer token could
     // re-point the administrator group's grant. The guard answers 403 (the engine
     // REST layer's mapping of AuthorizationException) and the grant survives.
