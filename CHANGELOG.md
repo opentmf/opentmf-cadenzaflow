@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.6.1] - 2026-12-31
 
 A patch release of 1.6.0 that closes known vulnerabilities in the images. The engine stays
 CadenzaFlow 1.2.5: no schema change, and no setting is renamed. Images only: the jar is not
