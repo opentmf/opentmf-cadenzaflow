@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   behind a proxy, set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server` (the values are
   `web-server`, `framework` and `none`).
 
+### Changed
+
+- **Release workflow only:** the images are signed with cosign 3.1.7 (from 3.1.5). The command
+  that verifies a signature does not change.
+
 ### Fixed
 
 - **A release's SonarCloud gate and report describe the released commit**
