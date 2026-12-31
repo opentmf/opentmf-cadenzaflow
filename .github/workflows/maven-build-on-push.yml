@@ -90,8 +90,8 @@ jobs:
   # The published API document is GENERATED: ci/merge-openapi.py merges the engine's own
   # spec artifact (at <cadenzaflow.version>) with the hand-maintained ci/openapi-service.yaml.
   # This fails when the committed file is not exactly the generator's output - after an
-  # engine bump without a regeneration, or after a hand edit of the generated file
-  # (CF-OPENAPI-GENERATED-IN-STEP-1). PyYAML is pinned: its dump IS the file's format.
+  # engine bump without a regeneration, or after a hand edit of the generated file.
+  # PyYAML is pinned: its dump IS the file's format.
   openapi-generated:
     runs-on: ubuntu-24.04
     permissions:
