@@ -13,7 +13,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * CF-ID-TOKEN-DECODER-BOOT-1, the VFDE shape: a pinned {@code issuers[]} entry that declares
+ * CF-ID-TOKEN-DECODER-BOOT-1 with a pinned {@code issuers[]} entry that declares
  * an API audience, {@code id-token-audiences} unset. The default accepts an ID token issued
  * to the webapp registration or to the API audience, and nothing else.
  */

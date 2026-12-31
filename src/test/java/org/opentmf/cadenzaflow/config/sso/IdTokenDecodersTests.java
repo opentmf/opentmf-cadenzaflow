@@ -138,7 +138,7 @@ class IdTokenDecodersTests {
 
   /**
    * CF-ID-TOKEN-AUDIENCES-1, the default: an issuer's API audiences plus the registration's
-   * client id. The VFDE shape: whatever 1.5.1 (API audience) or 1.5.2 (client id) accepted.
+   * client id. That is whatever 1.5.1 (API audience) or 1.5.2 (client id) accepted.
    */
   @Test
   void byDefaultTheClientIdAndTheIssuersApiAudiencesPass() {
