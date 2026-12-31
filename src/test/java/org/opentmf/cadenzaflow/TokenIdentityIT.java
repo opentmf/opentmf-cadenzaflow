@@ -28,7 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles("it")
 class TokenIdentityIT {
 
-  private static final String EMAIL = "jane@vf.com";
+  private static final String EMAIL = "jane@example.com";
 
   @DynamicPropertySource
   static void registerProps(DynamicPropertyRegistry r) {

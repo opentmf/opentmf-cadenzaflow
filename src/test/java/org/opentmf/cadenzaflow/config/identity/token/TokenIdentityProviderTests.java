@@ -45,24 +45,24 @@ class TokenIdentityProviderTests {
 
   @Test
   void theSignedInPrincipalIsTheOnlyUserThereIs() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
     List<User> users = session.findUsers(new TokenUserQuery());
     assertThat(users).hasSize(1);
-    assertThat(users.get(0).getId()).isEqualTo("jane@vf.com");
-    assertThat(session.findUserById("jane@vf.com")).isNotNull();
+    assertThat(users.get(0).getId()).isEqualTo("jane@example.com");
+    assertThat(session.findUserById("jane@example.com")).isNotNull();
   }
 
   @Test
   void otherUsersAreInvisibleWhateverTheQuery_v02ImpossibleByConstruction() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
     assertThat(session.findUserById("someone-else")).isNull();
     TokenUserQuery byId = new TokenUserQuery();
     byId.userId("someone-else");
     assertThat(session.findUsers(byId)).isEmpty();
     TokenUserQuery byEmail = new TokenUserQuery();
-    byEmail.userEmail("someone-else@vf.com");
+    byEmail.userEmail("someone-else@example.com");
     assertThat(session.findUsers(byEmail)).isEmpty();
   }
 
@@ -77,11 +77,12 @@ class TokenIdentityProviderTests {
 
   @Test
   void theIdListFilterConstrainsTheSelfAnswerBothWays() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
     TokenUserQuery inList = new TokenUserQuery();
-    inList.userIdIn("jane@vf.com", "someone-else");
-    assertThat(session.findUsers(inList)).extracting(User::getId).containsExactly("jane@vf.com");
+    inList.userIdIn("jane@example.com", "someone-else");
+    assertThat(session.findUsers(inList)).extracting(User::getId)
+        .containsExactly("jane@example.com");
 
     TokenUserQuery notInList = new TokenUserQuery();
     notInList.userIdIn("other-a", "other-b");
@@ -90,11 +91,12 @@ class TokenIdentityProviderTests {
 
   @Test
   void theGroupFilterConstrainsTheSelfAnswerBothWays() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
     TokenUserQuery myGroup = new TokenUserQuery();
     myGroup.memberOfGroup("dnms-read");
-    assertThat(session.findUsers(myGroup)).extracting(User::getId).containsExactly("jane@vf.com");
+    assertThat(session.findUsers(myGroup)).extracting(User::getId)
+        .containsExactly("jane@example.com");
 
     TokenUserQuery otherGroup = new TokenUserQuery();
     otherGroup.memberOfGroup("not-my-group");
@@ -103,13 +105,13 @@ class TokenIdentityProviderTests {
 
   @Test
   void theEmailIsThePrincipalNameAndTheEmailFilterMatchesIt() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
-    assertThat(session.currentUser().getEmail()).isEqualTo("jane@vf.com");
+    assertThat(session.currentUser().getEmail()).isEqualTo("jane@example.com");
     TokenUserQuery byMyEmail = new TokenUserQuery();
-    byMyEmail.userEmail("jane@vf.com");
+    byMyEmail.userEmail("jane@example.com");
     assertThat(session.findUsers(byMyEmail)).extracting(User::getId)
-        .containsExactly("jane@vf.com");
+        .containsExactly("jane@example.com");
   }
 
   @Test
@@ -118,7 +120,8 @@ class TokenIdentityProviderTests {
     // all - and the token CARRIES authorities, so a provider that skipped the check
     // would hand them out as groups.
     TestingAuthenticationToken token =
-        new TestingAuthenticationToken("jane@vf.com", "n/a", "dnms-read", "dnms-platform-admin");
+        new TestingAuthenticationToken(
+            "jane@example.com", "n/a", "dnms-read", "dnms-platform-admin");
     token.setAuthenticated(false);
     SecurityContextHolder.getContext().setAuthentication(token);
 
@@ -142,9 +145,9 @@ class TokenIdentityProviderTests {
 
   @Test
   void passwordsNeverCheck() {
-    signIn("jane@vf.com", "dnms-read");
-    assertThat(session.checkPassword("jane@vf.com", "any")).isFalse();
-    assertThat(session.checkPassword("jane@vf.com", null)).isFalse();
+    signIn("jane@example.com", "dnms-read");
+    assertThat(session.checkPassword("jane@example.com", "any")).isFalse();
+    assertThat(session.checkPassword("jane@example.com", null)).isFalse();
   }
 
   // -------------------------------------------------------------------------
@@ -154,14 +157,14 @@ class TokenIdentityProviderTests {
   @Test
   void entraAppRolesArriveAsGroupsUnchanged() {
     // authorities-claim: roles - App Role values land as plain authorities.
-    signIn("jane@vf.com", "dnms-read", "APP-DE-AWS-DNMS-DEV_CAMUNDA");
+    signIn("jane@example.com", "dnms-read", "APP-EXAMPLE-DEV_ENGINE");
 
     List<Group> groups = session.findGroups(new TokenGroupQuery());
     assertThat(groups).extracting(Group::getId)
-        .containsExactlyInAnyOrder("dnms-read", "APP-DE-AWS-DNMS-DEV_CAMUNDA");
+        .containsExactlyInAnyOrder("dnms-read", "APP-EXAMPLE-DEV_ENGINE");
 
     TokenGroupQuery mine = new TokenGroupQuery();
-    mine.groupMember("jane@vf.com");
+    mine.groupMember("jane@example.com");
     assertThat(session.findGroups(mine)).hasSize(2);
 
     TokenGroupQuery someoneElses = new TokenGroupQuery();
@@ -173,7 +176,7 @@ class TokenIdentityProviderTests {
   void aConfiguredAuthorityPrefixIsStripped() {
     // A Keycloak-style converter that prefixes roles: the prefix is configuration.
     plugin.setAuthorityPrefix("ROLE_");
-    signIn("jane@vf.com", "ROLE_offline-access", "dnms-read");
+    signIn("jane@example.com", "ROLE_offline-access", "dnms-read");
 
     assertThat(session.groupIds()).containsExactlyInAnyOrder("offline-access", "dnms-read");
   }
@@ -190,7 +193,7 @@ class TokenIdentityProviderTests {
 
   @Test
   void groupQueriesFilterByIdAndIdListBothWays() {
-    signIn("jane@vf.com", "dnms-read", "dnms-write");
+    signIn("jane@example.com", "dnms-read", "dnms-write");
 
     TokenGroupQuery byId = new TokenGroupQuery();
     byId.groupId("dnms-read");
@@ -211,13 +214,13 @@ class TokenIdentityProviderTests {
 
   @Test
   void aNullGroupIdResolvesToNothingEvenSignedIn() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
     assertThat(session.findGroupById(null)).isNull();
   }
 
   @Test
   void aTokenGroupResolvesByIdWithItsNameAndType() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
     Group group = session.findGroupById("dnms-read");
     assertThat(group).isNotNull();
@@ -258,16 +261,16 @@ class TokenIdentityProviderTests {
           .isEqualTo(Resources.values().length);
 
       IdentityService identityService = engine.getIdentityService();
-      signIn("jane@vf.com", "dnms-read", "dnms-platform-admin");
+      signIn("jane@example.com", "dnms-read", "dnms-platform-admin");
       assertThat(identityService.createUserQuery().count()).isEqualTo(1);
       assertThat(identityService.createUserQuery().list().get(0).getId())
-          .isEqualTo("jane@vf.com");
+          .isEqualTo("jane@example.com");
       assertThat(identityService.createUserQuery().userId("intruder").count()).isZero();
       assertThat(
-              identityService.createGroupQuery().groupMember("jane@vf.com").list())
+              identityService.createGroupQuery().groupMember("jane@example.com").list())
           .extracting(Group::getId)
           .containsExactlyInAnyOrder("dnms-read", "dnms-platform-admin");
-      assertThat(identityService.checkPassword("jane@vf.com", "secret")).isFalse();
+      assertThat(identityService.checkPassword("jane@example.com", "secret")).isFalse();
       assertThat(identityService.createTenantQuery().count()).isZero();
     } finally {
       engine.close();
@@ -281,7 +284,7 @@ class TokenIdentityProviderTests {
 
   @Test
   void theTokensGivenAndFamilyNamesAreTheUsersNames() {
-    signInByToken("jane@vf.com", Map.of(
+    signInByToken("jane@example.com", Map.of(
         "given_name", "Jane", "family_name", "Doe", "preferred_username", "jdoe"));
 
     User self = session.currentUser();
@@ -291,7 +294,8 @@ class TokenIdentityProviderTests {
 
   @Test
   void withoutNamesTheLabelIsThePreferredUsername() {
-    signInByToken("jane@vf.com", Map.of("preferred_username", "jdoe", "email", "jane@vf.com"));
+    signInByToken(
+        "jane@example.com", Map.of("preferred_username", "jdoe", "email", "jane@example.com"));
 
     User self = session.currentUser();
     assertThat(self.getFirstName()).isEqualTo("jdoe");
@@ -300,8 +304,8 @@ class TokenIdentityProviderTests {
 
   @Test
   void withoutNamesOrPreferredUsernameTheLabelFallsBackToEmailThenSubject() {
-    signInByToken("jane@vf.com", Map.of("email", "jane@vf.com", "sub", "0000-a1"));
-    assertThat(session.currentUser().getFirstName()).isEqualTo("jane@vf.com");
+    signInByToken("jane@example.com", Map.of("email", "jane@example.com", "sub", "0000-a1"));
+    assertThat(session.currentUser().getFirstName()).isEqualTo("jane@example.com");
 
     signInByToken("0000-a1", Map.of("sub", "0000-a1"));
     assertThat(session.currentUser().getFirstName()).isEqualTo("0000-a1");
@@ -309,10 +313,10 @@ class TokenIdentityProviderTests {
 
   @Test
   void aPrincipalWithoutClaimsIsLabelledByItsName() {
-    signIn("jane@vf.com", "dnms-read");
+    signIn("jane@example.com", "dnms-read");
 
     User self = session.currentUser();
-    assertThat(self.getFirstName()).isEqualTo("jane@vf.com");
+    assertThat(self.getFirstName()).isEqualTo("jane@example.com");
     assertThat(self.getLastName()).isEmpty();
   }
 
