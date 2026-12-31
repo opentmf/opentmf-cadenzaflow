@@ -79,7 +79,7 @@ PKCE (S256) is always sent. The access token is refreshed by `AuthorizeTokenFilt
 
 On Entra this redirect URI must be a **Web**-platform URI. Entra binds a redirect URI to one platform type, so it cannot be shared with single-page apps.
 
-### 3.2 Bearer login through a shared sign-in page (CF-SHARED-CALLBACK-3)
+### 3.2 Bearer login through a shared sign-in page
 
 This lets the consoles and single-page UIs of a project use **one** SPA-type redirect URI. Set `cadenzaflow.sso.login-page-url` to an absolute http(s) URL **without query or fragment**, e.g. `https://ui.example.com/auth/callback/cockpit`.
 
@@ -88,7 +88,7 @@ This lets the consoles and single-page UIs of a project use **one** SPA-type red
 - The token is validated **exactly as on `/engine-rest`**: the same `ServletJwtSupport`, so the same keys, issuer, audience, expiry, user claim and authorities claim.
   - A refused token answers `401` and nothing is stored.
   - A cross-origin call (`Sec-Fetch-Site` other than `same-origin`, or another `Origin` host) answers `403`.
-- The optional `X-ID-Token` is checked against the same issuers and keys (signature, issuer, expiry). An ID token's `aud` is the client that signed the user in, not necessarily the API (`IdTokenDecoders`). By default, per issuer, it must name an API audience `/engine-rest` accepts from that issuer, or the webapp registration's `client-id`. An issuer that declares no `audiences` (a Keycloak realm that mints for this platform only) is not audience-checked here either, as on `/engine-rest`. So every ID token 1.5.1 or 1.5.2 accepted still passes. To narrow it, set `cadenzaflow.sso.id-token-audiences` (env `CADENZAFLOW_SSO_IDTOKENAUDIENCES`, comma-separated, e.g. `cadenzaflow,dnms-config-ui`). A set list REPLACES the default on every issuer, and an ID token naming none of its clients answers `401`. This widens nothing on `/engine-rest`: its own check is unchanged, and the session's identity comes from the access token. It is kept only as the logout's `id_token_hint`.
+- The optional `X-ID-Token` is checked against the same issuers and keys (signature, issuer, expiry). An ID token's `aud` is the client that signed the user in, not necessarily the API (`IdTokenDecoders`). By default, per issuer, it must name an API audience `/engine-rest` accepts from that issuer, or the webapp registration's `client-id`. An issuer that declares no `audiences` (a Keycloak realm that mints for this platform only) is not audience-checked here either, as on `/engine-rest`. So every ID token 1.5.1 or 1.5.2 accepted still passes. To narrow it, set `cadenzaflow.sso.id-token-audiences` (env `CADENZAFLOW_SSO_IDTOKENAUDIENCES`, comma-separated, e.g. `cadenzaflow,shared-console`). A set list REPLACES the default on every issuer, and an ID token naming none of its clients answers `401`. This widens nothing on `/engine-rest`: its own check is unchanged, and the session's identity comes from the access token. It is kept only as the logout's `id_token_hint`.
   - Success invalidates any earlier session, opens a new one and answers `204` with `Location` = the Cockpit URL (`LoginWithTokenFilter`).
 - `cadenzaflow.sso.bearer-login.user-token-only` (default `true`) admits only a **delegated user** token (`UserTokenPolicy`). The issuer's user claim must be present. Client-credentials tokens are refused with `401`: Entra `idtyp=app` or no `scp`, and Keycloak `service-account-*`.
 - The session is an ordinary webapp session. The token's expiry does not end it; the idle timeout and `cadenzaflow.sso.bearer-session-max` (default `PT8H`) do.
@@ -130,14 +130,14 @@ The local reference realm follows this pattern; the names are examples:
 
 ## 6. Worked examples
 
-### 6.1 The DNMS mode: `token` provider and the shared-page bearer login
+### 6.1 The `token` provider and the shared-page bearer login
 
 ```yaml
 plugin:
   identity:
     provider: token
     token:
-      administrator-group-name: dnms-engine-admin   # the admin App Role value (example)
+      administrator-group-name: acme-engine-admin   # the admin App Role value (example)
 opentmf:
   security:
     issuers:                          # a list (List<IssuerProperties>); set INSTEAD of jwk-set-uri
@@ -158,7 +158,7 @@ cadenzaflow:
 
 - **Engine user** = the token's `oid`. Cockpit shows it as name and e-mail.
 - **Groups** = the App Role values in `roles`.
-- **Cockpit admins** = holders of the `dnms-engine-admin` App Role, through the ALL grant.
+- **Cockpit admins** = holders of the `acme-engine-admin` App Role, through the ALL grant.
 - **Nothing is read from a directory**, so the API registration needs no Graph permission and no client secret for the engine. The access token needs no `email` claim.
 - **Sign-in**: one SPA-type redirect URI per environment, the shared callback. Cockpit signs in through §3.2.
 - **Services** keep calling `/engine-rest` with their client-credentials tokens, gated by `secure-endpoints` roles only (§1).

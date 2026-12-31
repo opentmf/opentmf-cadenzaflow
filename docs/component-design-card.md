@@ -298,25 +298,24 @@ a mutable tag would let a
 compromised action release run with the workflow's `packages: write` and
 `id-token: write` tokens, which would make the rest of this posture decorative.
 
-### 13.3 Deviations from the DNMS engineering standard
+### 13.3 Deviations from the engineering standard
 
-The service is deployed by the DNMS platform and follows its engineering standard
-where the standard applies. It is **not** a `dnms-*` service — it is an OpenTMF
-product with its own repository, release cadence and public users — so a number of
-rules are inapplicable by construction and a few are deliberate exceptions. Both
-kinds are recorded here rather than left as silent gaps.
+The service follows an engineering standard written for business microservices, where
+the standard applies. It is an OpenTMF product that embeds a workflow engine, with its
+own repository, release cadence and public users, so a number of rules are
+inapplicable by construction and a few are deliberate exceptions. Both kinds are
+recorded here rather than left as silent gaps.
 
 **Inapplicable by construction**
 
 | Rule area | Why it does not apply |
 |---|---|
-| groupId / package `com.dnext.dnms.*`, `dnms-*` artifact naming | Different product, different organization: `org.opentmf.cadenzaflow` |
-| Repo under `pia-team`, `develop` default branch | Public repo under `opentmf`; `develop` is the default and only long-lived branch here too |
+| A platform's groupId, package and artifact naming | An OpenTMF product: `org.opentmf.cadenzaflow` |
 | Layered package structure, contract-first controllers, DTO and exception families, `@RestControllerAdvice` | The service exposes no REST resources of its own; the API is the embedded engine's |
 | Liquibase, JPA/QueryDSL, entity and DB-design conventions | It owns no schema — the engine creates its own tables (Liquibase is not usable here; see [README §7](../README.md#7-data)) |
 | Kafka, transactional outbox, JSLT transformations | No broker, no dual writes, no mappings |
 | "Never embed a Camunda engine — external-task client only" | This *is* the engine that rule points other services at |
-| `opentmf-versions` BOM, PIA Nexus distribution, `ci/settings.xml` | Published to Maven Central, and it consumes the CadenzaFlow platform BOM instead |
+| `opentmf-versions` BOM, distribution through a private repository | Published to Maven Central, and it consumes the CadenzaFlow platform BOM instead |
 | Logbook (`logbook-spring-boot-starter`) for HTTP wire logging | The engine ships its own request/response logging (Jersey's `LoggingFeature`), off at INFO and raised to DEBUG for troubleshooting. A second wire logger over the same traffic would duplicate it, not extend it — see the note under deliberate exceptions |
 | Lombok, `@Slf4j` | No Lombok; loggers are explicit SLF4J fields, and the ArchUnit rule enforces the `log` name that `@Slf4j` would have produced |
 
@@ -327,12 +326,12 @@ kinds are recorded here rather than left as silent gaps.
 | Coverage gate 90/90/90 | **80/80/80**, zero missed classes, halting | The code is adapter and configuration glue around a large third-party engine; the last ten points would be bought with tests that assert framework wiring rather than behaviour. Zero missed classes is kept — every class is exercised |
 | Surefire/Failsafe `reuseForks=true` | Failsafe runs `reuseForks=false` | Each IT boots its own engine, which registers a JVM-global MBean; cached contexts in a shared fork collide. A comment in the pom records this |
 | `junit-platform.properties` lifecycle `per_class` | Removed | It broke four tests that assume a fresh instance. The file records the reason |
-| Roles `dnms-read` / `dnms-write` / `dnms-admin` | Ships `reader` / `writer` / `admin` | A product consumed outside this platform cannot ship a platform's role vocabulary. The names are configuration, and the DNMS deployment maps them onto the platform's — that mapping lives in `dnms-deploy`'s service values, which is where a platform vocabulary belongs |
+| Role names with a platform's prefix | Ships `reader` / `writer` / `admin` | A product consumed outside this platform cannot ship a platform's role vocabulary. The names are configuration, and a deployment maps them onto its platform's, which is where a platform vocabulary belongs |
 | Diagrams as PlantUML | **Mermaid** | The README's audience reads it on GitHub, which renders Mermaid natively and PlantUML not at all. Confluence copy-paste compatibility applies to this card, which carries no diagrams |
-| Micrometer tracing over OTLP to a local collector | **Not adopted** | It would put an OTLP exporter, and its error noise, into every deployment of a product that mostly runs where no collector exists. The metrics half of the observability standard *is* adopted, including logical engine meters. Revisit when a deployment asks for spans; the DNMS reference service has not adopted it either |
+| Micrometer tracing over OTLP to a local collector | **Not adopted** | It would put an OTLP exporter, and its error noise, into every deployment of a product that mostly runs where no collector exists. The metrics half of the observability standard *is* adopted, including logical engine meters. Revisit when a deployment asks for spans |
 | `spring.threads.virtual.enabled: true` | **Not adopted** | Re-examined in depth (2026-08-19) and the decision stands, but **the two reasons originally given here were wrong** and are recorded as such: the Camunda job executor builds its own `ThreadPoolTaskExecutor`, so the property never reaches it, and the engine's ThreadLocal context stacks are popped in a `finally`, so they unwind correctly per request. The real reasons are: (1) **it would buy nothing** — the connection pool binds roughly 7× before Tomcat threads do, and `fetchAndLock`, the one path where thread-per-request would matter, is already async; (2) **`HikariCP` 7.0.2 pre-dates the virtual-thread fix** — its `ConcurrentBag` spin loops call `Thread.yield()`, which re-submits a virtual thread instead of releasing its carrier; the `isVirtual` branch first ships in 7.1.0; (3) **class-initialization pinning is not fixed on JDK 25** — JEP 491 addressed monitor pinning only, and `<clinit>` waits still pin (fixed in JDK 26), which matters for a cold start that lazily loads as many classes as this one; (4) **GraalJS marks virtual-thread support experimental** and disables the `sandbox.MaxCPUTime` / `MaxHeapMemory` limits under it. Revisit when HikariCP ≥ 7.1.0 and JDK ≥ 26 are in place, and even then only if measurement shows the pool is not the constraint. It remains a runtime property, so a deployment can still enable and measure it without a rebuild |
 | Config keys carry no provider name | `KEYCLOAK_URL_AUTH` names Keycloak but is the browser-facing authorization host for **any** provider | Renaming it would break every existing deployment's configuration for a cosmetic gain. Documented at the point of use in [README §8.6](../README.md#86-web-ui-single-sign-on) |
-| Spring Boot inherited through `<parent>` (the estate revised *away* from BOM import) | **BOM import**, no parent | Verified to make no difference to the build output here: the two things the parent would contribute that change bytecode or packaging — `-parameters` and the `@`-only resource-filtering delimiters — are already the state this pom produces (`-parameters` OFF is what the §5 explicit-binding-name rule requires, and the delimiters are declared explicitly). What the parent would add is convenience this pom pays for in a few explicit lines: plugin versions and the repackage wiring. Two real costs, accepted: `versions:display-parent-updates` has nothing to report, and a BOM-managed version override needs an explicit pin rather than a property (which is what the PostgreSQL CVE override does). Revisit if the OpenTMF product line moves to the parent |
+| Spring Boot inherited through `<parent>` | **BOM import**, no parent | Verified to make no difference to the build output here: the two things the parent would contribute that change bytecode or packaging — `-parameters` and the `@`-only resource-filtering delimiters — are already the state this pom produces (`-parameters` OFF is what the §5 explicit-binding-name rule requires, and the delimiters are declared explicitly). What the parent would add is convenience this pom pays for in a few explicit lines: plugin versions and the repackage wiring. Two real costs, accepted: `versions:display-parent-updates` has nothing to report, and a BOM-managed version override needs an explicit pin rather than a property (which is what the PostgreSQL CVE override does). Revisit if the OpenTMF product line moves to the parent |
 | Logbook + `secure-filter` masking of HTTP wire logs | Not adopted | The engine already logs request/response through Jersey, **off by default**, so there is no always-on wire log to mask — which is the risk Logbook's `secure-filter` exists to cover. Partial coverage remains when an operator raises it to DEBUG: those lines pass through the masked JSON encoder, so the value-regex masks (IBAN, phone, long digit runs) apply to dumped bodies, while the field-name masks do not, because the body is message text rather than JSON structure. The operational rule is therefore: **DEBUG wire logging is a troubleshooting mode, not a production setting** |
 | Custom 401/403 `ProblemDetail` bodies (two consumer beans) | Not adopted — security errors keep the library's RFC 6750 defaults | The callers of this API are engine REST clients and external-task workers, which key on the status code and the `WWW-Authenticate` challenge, not on a problem document. Adding the beans would change the error body for every existing integration to buy consistency with services this one does not sit beside. The status codes are the contract, and they are specified in [README §5.2](../README.md#52-business-validation-rules) |
 
@@ -400,12 +399,11 @@ Two mechanical notes for whoever runs this next:
 | 2026-08-05 | Multi-issuer token validation adopted, so one deployment can serve two providers on the same endpoints |
 | 2026-08-07 | Entra ID identity provider added beside Keycloak, selected by one property, with the engine still mounting exactly one |
 | 2026-08-08 | The webapp SSO registration id made provider-neutral (`oidc`): it is user-visible, and `keycloak` advertised the wrong provider on an Entra deployment |
-| 2026-08-11 | Adapted to the DNMS engineering standard where applicable: coverage gate made halting, ArchUnit suite extended, masked JSON logging, split release pipeline with per-architecture Trivy gating and signing of the merged index, and this two-artifact documentation split |
+| 2026-08-11 | Adapted to the engineering standard of §13.3 where applicable: coverage gate made halting, ArchUnit suite extended, masked JSON logging, split release pipeline with per-architecture Trivy gating and signing of the merged index, and this two-artifact documentation split |
 | 2026-08-11 | Annotation processing requested explicitly (`<proc>full</proc>`). Java 23 disabled implicit processing, so `spring-boot-configuration-processor` had been silently skipped and no configuration metadata was produced; 50 properties across four groups are generated again |
 | 2026-08-11 | Deviation review with the product owner: the BOM-import build, the absent Logbook wire logging and the RFC 6750 security-error bodies are ratified as they stand; the annotation-processing gap was a defect and was fixed |
 | 2026-08-12 | 1.1.0 release readiness: SonarCloud at zero findings, Trivy clean on all three image flavours with the images actually built, and the first PIT baseline recorded (§13.4) |
 | 2026-08-11 | Targeted at **1.1.0**. `main` and `develop` diverged at the 1.0.0 groundwork commit: the 1.0.x line was released from `develop` while this work continued on `main`, so the two must be reconciled before the release. The build fixes and the Netty CVE override from the released line were adopted verbatim here to keep that reconciliation conflict-free |
-| 2026-08-11 | Deployment into the DNMS stack takes a **per-service environment commons file** (`envs/<env>/values-common-opentmf-cadenzaflow.yaml`) rather than an exemption inside the shared chart. The shared chart pins one identity provider per environment and this component validates two, which are mutually exclusive settings; a chart-level allowlist was built first and then withdrawn, so the platform chart stays byte-identical while the team decides how it wants to handle components it deploys but does not own |
 
 ---
 
@@ -436,7 +434,7 @@ Two mechanical notes for whoever runs this next:
   short name. Both are stable: an id is retired, never reused.
 - Configuration is quoted in environment-variable form, because that is how it is
   actually set.
-- Diagrams are Mermaid — see the deviation in [§13.3](#133-deviations-from-the-dnms-engineering-standard).
+- Diagrams are Mermaid — see the deviation in [§13.3](#133-deviations-from-the-engineering-standard).
 
 ### References
 

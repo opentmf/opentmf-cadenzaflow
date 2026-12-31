@@ -145,7 +145,7 @@ If prompted to turn on the Microsoft Graph `email` permission, accept.
 
 These three names are the service's packaged defaults, which is why the rest of this
 package uses them. **The names are yours to choose** — a product deploying this
-engine will usually prefix them (`dnms-read`, `dnms-write`, `dnms-admin`). Whatever
+engine will usually prefix them (`acme-read`, `acme-write`, `acme-admin`). Whatever
 you pick, the role **Value** and the `OPENTMF_SECURITY_SECURE_ENDPOINTS_*_ROLES_*`
 entries must match exactly, and those entries are the only place to change them.
 
