@@ -34,8 +34,8 @@ import org.opentmf.cadenzaflow.ItContainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * The plan-review probe from docs/incident-operations-plan.md §4.2 (❓): loads a
- * DNMS-shaped synthetic dataset into the real engine schema and records the
+ * The query-plan probe of the incident endpoints: loads a synthetic dataset, shaped
+ * like a large deployment's, into the real engine schema and records the
  * {@code EXPLAIN (ANALYZE, BUFFERS)} plans of the grouped-report and retry selects, and of the
  * one-row-per-chain list's count and page scoped by the chain's root process
  * (CF-THE-ONE-ROW-PER-CHAIN-LIST-CAN-BE-SCOPED-BY-THE-CHAINS-ROOT-PROCESS-1),

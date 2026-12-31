@@ -18,7 +18,6 @@
 # Fails closed: with this document inactive and no `jwk-set-uri` or `issuers`
 # supplied, openid-rbac-security refuses to start rather than serving
 # unauthenticated - loudly, at BOOT, where no render-time gate can see it.
-# See docs/deployment-owns-security-plan.md.
 spring:
   config:
     activate:

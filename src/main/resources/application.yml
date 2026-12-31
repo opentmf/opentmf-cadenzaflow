@@ -10,8 +10,7 @@ spring:
   # which a deployment must know about to replace. `spring.profiles.default`
   # expresses "the default when nobody has an opinion", and switches itself off
   # the moment a deployment activates any profile at all - without the
-  # deployment having to know this file exists. See
-  # docs/deployment-owns-security-plan.md §3.1.
+  # deployment having to know this file exists.
   profiles:
     default: standalone
   autoconfigure:

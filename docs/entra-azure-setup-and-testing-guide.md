@@ -35,12 +35,12 @@ in [config-cadenzaflow.yml](../src/main/resources/config-cadenzaflow.yml).
 - With a single registration the generated "Login with OAuth 2.0" page is skipped:
   `/login` (including the `/login?error` you get by navigating Back onto an already
   redeemed authorization code) redirects straight back to the provider.
-- **The UIs' shared browser callback (CF-SHARED-CALLBACK-1/-2).** Two settings:
+- **The UIs' shared browser callback.** Two settings:
   `CADENZAFLOW_SSO_SHARED_CALLBACK_URL` (`cadenzaflow.sso.shared-callback-url`), the shared
   page, e.g. `https://<ui-host>/auth/callback`; and `CADENZAFLOW_SSO_SHARED_CALLBACK_SIGN_IN`
   (`cadenzaflow.sso.shared-callback-sign-in`, default `false`). Both empty/false keeps
   today's behaviour.
-  - **On Entra, Cockpit signs in through the shared page by token (CF-SHARED-CALLBACK-3).**
+  - **On Entra, Cockpit signs in through the shared page by token.**
     Set `CADENZAFLOW_SSO_LOGIN_PAGE_URL` (`cadenzaflow.sso.login-page-url`) to the page's
     Cockpit route. An unauthenticated Cockpit/Admin/Tasklist request is then redirected
     there with `?returnTo=<path>`. The page runs authorization code + PKCE in the browser
