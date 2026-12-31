@@ -519,8 +519,7 @@ jobs:
           # PINNED DELIBERATELY, and the pin is on the cosign BINARY, not on the
           # installer: the installer's own default moves with its releases, and the
           # signing major must never move as a side effect of an installer bump.
-          # cosign v3 since 1.5.1 (v2.6.1 before), the estate pin (dnms-service-template
-          # provision-cosign, ci-v1.4.34). v3 writes the Sigstore bundle format as an
+          # cosign v3 since 1.5.1 (v2.6.1 before). v3 writes the Sigstore bundle format as an
           # OCI 1.1 referrer of the signed digest (on GHCR the referrers-tag fallback
           # `sha256-<digest>`). Verifiers need cosign v2.6.5 or v3: v2.6.1 and older
           # report "no signatures found" on a 1.5.1+ image. v3 still verifies the v2

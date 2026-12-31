@@ -54,8 +54,8 @@
     <!-- See the changelog-release-date execution; true only in Dockerfile_release. -->
     <changelog.gate.skip>false</changelog.gate.skip>
 
-    <!-- Keeps `mvn versions:display-*-updates` stable-only. The DNMS estate string,
-         verbatim (it must stay identical across every pom and the gate): hides
+    <!-- Keeps `mvn versions:display-*-updates` stable-only. The same string is used in
+         other repositories and must stay identical to theirs: it hides
          pre-release qualifiers separated by `-` OR `.` (`-beta-4`, `.Beta1`, `.CR1`,
          `-M2`, `-ea`, ...) case-insensitively, plus bare 40-hex commit "versions",
          while `.Final`, `.RELEASE`, `-jre` stay proposable. No commas: the property
@@ -560,8 +560,7 @@
             <configuration>
               <!-- A gate, not a report: a coverage regression fails `mvn verify`
                    rather than printing a warning nobody reads. The thresholds are
-                   80% (not the DNMS estate's 90%) - see the coverage deviation in
-                   docs/component-design-card.md. -->
+                   80% - see the coverage deviation in docs/component-design-card.md. -->
               <haltOnFailure>true</haltOnFailure>
               <rules>
                 <rule>
@@ -801,7 +800,7 @@
       <properties>
         <spring-boot.repackage.skip>false</spring-boot.repackage.skip>
         <trivy-image.version>0.77.0</trivy-image.version>
-        <!-- Stamped into the OCI provenance labels (DNMS template convention); pass
+        <!-- Stamped into the OCI provenance labels; pass
              -Dapp.commit=$(git rev-parse HEAD) for a provenance-labeled image. Pom
              properties rather than ${env.*} because Maven passes an UNSET env
              reference through as the literal string, destroying the empty default. -->

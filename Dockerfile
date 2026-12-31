@@ -54,9 +54,8 @@ ENV LOGGING_APPENDER=JSON
 ENV JVM_OPTS="-Duser.timezone=UTC -Dserver.port=${SERVER_PORT}"
 ENV DEBUG_OPTS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${DEBUG_PORT}"
 
-# Provenance (DNMS template convention): the deploy repin script matches
-# image.revision against the tag's sha. Declared LAST so a changing commit does not
-# invalidate the apt/layer cache above.
+# Provenance: a deployment can match image.revision against the tag's commit. Declared
+# LAST so a changing commit does not invalidate the apt/layer cache above.
 ARG APP_COMMIT=""
 ARG APP_SOURCE=""
 LABEL org.opencontainers.image.revision="${APP_COMMIT}" \
