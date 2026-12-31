@@ -76,6 +76,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   until the pod restarts, and at boot the service drops an invalid index and creates it again.
   It is set once, so a scrape costs no database query.
 
+## [1.6.1] - 2026-12-31
+
+A patch release of 1.6.0 that closes known vulnerabilities in the images. The engine stays
+CadenzaFlow 1.2.5: no schema change, and no setting is renamed. Images only: the jar is not
+published to Maven Central.
+
+### Security
+
+- **Tomcat 11.0.30** (from 11.0.27), which closes CVE-2026-118028 (critical). It comes with
+  Spring Boot 4.2.1.
+- **The images' system packages.** The newer `eclipse-temurin:25-jre-noble` ships libc6,
+  libc-bin and locales with the fix of CVE-2026-136270; login and passwd are upgraded in place
+  while the image is built (CVE-2026-150246). The Java runtime is 25.0.5.1 (from 25.0.5).
+
+### Changed
+
+- **Spring Boot 4.2.1** (from 4.2.0), and with it Spring Framework 7.1.1, Spring Security 7.2.1,
+  Jackson 3.1.9 and 2.21.9, Logback 1.6.8, Micrometer 1.18.1 and the PostgreSQL driver 42.7.15.
+- **openid-rbac-security 3.5.0** (from 3.3.0). No request is answered differently. The scrape
+  endpoint has two new counters: `opentmf_security_requests_refused_total` (labels `reason` and
+  `issuer`), the requests answered `401`, `403` or, for want of signing keys, `503`; and
+  `opentmf_security_tokens_accepted_total` (label `issuer`), the bearer tokens that passed every
+  check of their issuer. Access rules may name scopes as well as roles; nothing here uses that.
+- **tmf630-toolkit 3.7.0** (from 3.6.0). The engine uses its paging and sort parsing only
+  (`tmf630-toolkit-paging-sorting-core`), which behave as before.
+- **The aws flavour:** AWS SDK 2.61.9 (from 2.59.8), aws-msk-iam-auth 2.4.1 (from 2.4.0) and
+  aws-advanced-jdbc-wrapper 4.8.0 (from 4.7.0).
+- **The azure flavour:** azure-identity-extensions 1.3.2 (from 1.3.1).
+- **Build and tests only:** maven-surefire-plugin and maven-failsafe-plugin 3.7.0,
+  maven-enforcer-plugin 3.8.0, maven-source-plugin 3.5.0, exec-maven-plugin 3.8.0,
+  pitest-maven 1.31.1 and wiremock 3.13.3.
+- **Release workflow and `docker` profile only:** the images are scanned with Trivy 0.77.0 (from
+  0.76.2). The release workflow signs with cosign 3.1.5 (from 3.1.4) and pushes with its own token
+  instead of a personal access token. The command that verifies a signature does not change.
+
 ## [1.6.0] - 2026-11-24
 
 1.5.2 to 1.5.4 shipped as images only; this is the first Central release since 1.5.1. A jar

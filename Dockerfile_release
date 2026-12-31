@@ -8,14 +8,13 @@ COPY src ./src
 RUN mvn -Dmaven.test.skip=true -Dchangelog.gate.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -P ${MAVEN_PROFILES} clean package
 
 # Stage 2: Extract layers
-# Pinned 2026-11-05 (C-2037): this digest of eclipse-temurin:25-jre-noble (25.0.5_8,
-# built 2026-10-29) ships libbrotli1 1.1.0-2ubuntu0.1 (CVE-2026-111497) and libssl3t64
-# 3.0.13-0ubuntu3.16 (CVE-2026-84782) - closed at the image, no .trivyignore entry.
-# It still ships apt/libapt-pkg6.0t64 2.8.3, which carries CVE-2026-109518 (HIGH).
-# HOUSE-RULE EXCEPTION (C-2037 b), for that one CVE only: the RUN below upgrades apt and
-# libapt-pkg6.0t64 in place to 2.8.4ubuntu0.1. Drop that line again on the next base
-# digest that ships apt 2.8.4ubuntu0.1 or later.
-FROM eclipse-temurin:25-jre-noble@sha256:a98128a57de944a72bd31fbc79b898edd5a5864d3652071d5bbd2160ab7d7dce AS layer-extract
+# Pinned 2026-12-30: this digest of eclipse-temurin:25-jre-noble (25.0.5.1+2, built
+# 2026-12-16) ships libc6, libc-bin and locales 2.39-0ubuntu8.13 (CVE-2026-136270) and apt
+# 2.8.4ubuntu0.1 (CVE-2026-109518) - closed at the image, no .trivyignore entry.
+# It still ships login and passwd 1:4.13+dfsg1-4ubuntu3.2, which carry CVE-2026-150246
+# (HIGH). The RUN below upgrades these two in place to ubuntu3.4 or later. Drop that line
+# again on the next base digest that ships them fixed.
+FROM eclipse-temurin:25-jre-noble@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb AS layer-extract
 WORKDIR /application
 COPY --from=maven-build /build/target/*.jar application.jar
 # Spring Boot 4 removed the layertools jarmode; the tools jarmode with
@@ -25,14 +24,14 @@ RUN java -Djarmode=tools -jar application.jar extract --layers --launcher --dest
 # Stage 3: Final runtime image
 # JRE 25 matches the GraalJS/Truffle 25.x runtime requirement. JS script tasks still run
 # interpreted: as of GraalVM 25, in-process JIT of guest code requires a GraalVM JDK.
-FROM eclipse-temurin:25-jre-noble@sha256:a98128a57de944a72bd31fbc79b898edd5a5864d3652071d5bbd2160ab7d7dce
+FROM eclipse-temurin:25-jre-noble@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb
 # The uid is PINNED because a deployment's securityContext.runAsUser has to name it
 # and must not silently drift when the base image changes. 1001, not 1000: Ubuntu
 # noble already ships an `ubuntu` user at 1000, so an unpinned adduser lands on 1001
 # anyway - pinning records the value the released images have always had rather than
 # changing it.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 && \
+    apt-get install -y --no-install-recommends --only-upgrade login passwd && \
     apt-get install -y curl iputils-ping procps rsync && \
     rm -rf /var/lib/apt/lists/* && \
     addgroup --gid 1001 java && \
